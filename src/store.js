@@ -37,6 +37,9 @@ export async function stats(env) {
     lastSyncAt: Number(await setting(env, 'last_sync_at') || 0) || null,
     lastMaintenanceAt: Number(await setting(env, 'last_maintenance_at') || 0) || null,
     indexSpreadsheetId: await setting(env, 'index_spreadsheet_id'),
-    workbooks: await rows(env, 'SELECT month,spreadsheet_id FROM workbooks WHERE expired=0 ORDER BY month DESC LIMIT 14'),
+    workbooks: await rows(env, `SELECT w.month, w.spreadsheet_id, g.group_id, g.display_name
+      FROM workbooks w LEFT JOIN chat_groups g ON w.month='group:' || g.group_id
+      WHERE w.expired=0
+      ORDER BY (w.month LIKE 'group:%') DESC, g.display_name, w.month DESC`),
   };
 }

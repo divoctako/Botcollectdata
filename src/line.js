@@ -153,8 +153,7 @@ export async function webhook(request, env) {
   let payload;
   try { payload = JSON.parse(raw); } catch { throw new HttpError(400, 'JSON ไม่ถูกต้อง'); }
   if (!Array.isArray(payload.events) || payload.events.length > 100) throw new HttpError(400, 'รูปแบบ events ไม่ถูกต้อง');
-  const cutoff = Date.now() - Number(env.RETENTION_DAYS || 365) * 86400_000;
-  const events = payload.events.map((e) => normalizeEvent(e)).filter((e) => e && !(e.type === 'received' && e.timestamp < cutoff));
+  const events = payload.events.map((e) => normalizeEvent(e)).filter(Boolean);
   if (events.length > 3) await ingestLargeBatch(env, events);
   else for (const event of events) await ingest(env, event);
   // Acknowledge only AFTER the durable D1 batch; failure => LINE redelivery.

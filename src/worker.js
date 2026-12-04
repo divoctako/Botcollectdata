@@ -81,7 +81,7 @@ export default {
         });
         if (!response.ok) break;
         const result = await response.json();
-        if (!result.processed || result.busy) break;
+        if (!result.attempted || result.busy || result.blocked) break;
       }
       await maintain(env);
     })().catch(() => console.error('scheduled_job_failed')));

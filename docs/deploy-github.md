@@ -6,7 +6,6 @@ Repository: https://github.com/divoctako/Botcollectdata
 
 แนวทางนี้ให้ Cloudflare ดึงโค้ดจาก GitHub แล้ว build/deploy เอง คุณตั้งค่าผ่านหน้าเว็บ ไม่ต้องติดตั้ง Node.js หรือคัดลอก worker.js ลง Edit code หลังเชื่อมแล้ว การ commit ลง main จะสั่ง build ใหม่
 
-
 ## สำหรับ Worker botcollectdata ที่สร้างไว้แล้ว
 
 1. เปิด Cloudflare → Workers & Pages → **botcollectdata**
@@ -111,7 +110,6 @@ Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google
 | APP_URL | URL production จริง ไม่มี / ท้าย เช่น https://botcollectdata.your-subdomain.workers.dev |
 | OWNER_EMAIL | อีเมล Google เจ้าของที่ใช้ล็อกอิน |
 | ARCHIVE_NAMESPACE | line-chat-archive-dashboard-production |
-| RETENTION_DAYS | 365 |
 | CACHE_DAYS | 7 |
 
 ตั้งตรง runtime Variables and Secrets ไม่ใช่ Build variables ข้อยกเว้นคือ NODE_VERSION ซึ่งเป็น Build variable ตามขั้นก่อน
@@ -204,16 +202,15 @@ OAuth External ที่ยังอยู่สถานะ Testing พร้�
 | ล็อกอิน Google เจ้าของ | กลับเข้า dashboard ได้ |
 | LINE Verify | Success |
 | เชิญบอตแล้วส่งตัวอักษรใหม่ | กลุ่มแสดงบน dashboard และรายการค้างทยอยลดลง |
-| เปิด Google Drive | มีโฟลเดอร์ LINE Archive ไฟล์สารบัญและไฟล์รายเดือน |
-| เปิดแท็บหลักของกลุ่ม | มีรหัสกลุ่ม/ข้อความ/ผู้ส่ง เวลาไทย และเนื้อหา |
+| เปิด Google Drive | มีไฟล์ Google Sheets ของแต่ละกลุ่มรวมในโฟลเดอร์ LINE Archive เดิม |
+| เปิดแท็บหลักของกลุ่ม | มีคนส่ง ข้อความที่ส่ง และเวลาไทย |
 | อ้างตอบกลับข้อความ | มี replied_to_message_id เมื่อ LINE ส่งมาให้ |
 | แก้ข้อความทดสอบ | แถวหลักยังเป็นข้อความเดิม current_text เปลี่ยน และมีเหตุการณ์ในแท็บประวัติ |
-| ยกเลิกส่งข้อความทดสอบ | เนื้อหายังอยู่พร้อมสถานะ unsent ตามข้อกำหนดของโครงการ |
+| ลบแถวในแท็บข้อความ | ผู้ใช้ลบเองได้และบอตเพิ่มข้อความใหม่ต่อได้ |
 
 การทดสอบด้วยแชทส่วนตัวหรือรูปภาพจะไม่เพิ่มแถว รุ่นนี้เก็บเฉพาะข้อความตัวอักษรในกลุ่ม ไม่ดึงประวัติก่อนบอตเข้ากลุ่ม
 
 Cloudflare → Worker → Settings → Triggers ควรมี Cron `* * * * *` จาก config ส่วน Observability/Logs ใช้ดูข้อผิดพลาด runtime การ deploy สำเร็จเพียงอย่างเดียวยังไม่ยืนยันว่า Google และ LINE เชื่อมครบ
-
 
 ### เปิด Logs สำหรับตรวจการทำงาน
 
