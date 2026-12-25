@@ -44,7 +44,9 @@ test('copy-paste bundle serves actual frontend and API without ASSETS binding or
   const env = testEnv(); env.DB.close(); env.DB = database({ initialize: false }); delete env.ASSETS;
   try {
     const page = await bundledWorker.fetch(new Request(`${env.APP_URL}/`), env, context());
-    assert.equal(page.status, 200); assert.match(await page.text(), /ทุกบทสนทนา/);
+    const html = await page.text();
+    assert.equal(page.status, 200); assert.match(html, /LINE Archive/);
+    assert.match(html, /\/app\.js\?v=[0-9a-f]{10}"/); assert.match(html, /\/styles\.css\?v=[0-9a-f]{10}"/);
     const css = await bundledWorker.fetch(new Request(`${env.APP_URL}/styles.css`), env, context());
     assert.match(css.headers.get('content-type'), /text\/css/);
     const js = await bundledWorker.fetch(new Request(`${env.APP_URL}/app.js`), env, context());

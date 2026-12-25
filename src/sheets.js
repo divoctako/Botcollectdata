@@ -30,11 +30,11 @@ export function tabTitle(name, usedTitles) {
 
 export class GoogleSheets {
   constructor(env, leaseToken) { this.env = env; this.leaseToken = leaseToken; }
-  async api(url, method = 'GET', body) {
+  async api(url, method = 'GET', body, { write = method !== 'GET' } = {}) {
     if (this.env._budget?.sql >= 34) {
       throw new Error('แบ่งงานต่อรอบถัดไปเพื่อรักษาโควตา Cloudflare Free');
     }
-    if (method !== 'GET') {
+    if (write) {
       if (this.leaseToken) {
         const now = Date.now();
         const lease = await one(this.env, `UPDATE leases SET expires_at_ms=?
@@ -54,6 +54,20 @@ export class GoogleSheets {
   }
   async values(id, range) {
     return (await this.api(`${ROOT}/${id}/values/${encodeURIComponent(range)}`)).values || [];
+  }
+  // Reads by tab ID, so renamed tabs keep working. `firstRow` is zero-based.
+  async readGrid(id, gridRanges, majorDimension) {
+    const response = await this.api(`${ROOT}/${id}/values:batchGetByDataFilter`, 'POST',
+      { majorDimension, dataFilters: gridRanges.map((gridRange) => ({ gridRange })) }, { write: false });
+    const key = (range) => `${range?.sheetId ?? 0}:${range?.startRowIndex ?? 0}`;
+    const found = new Map((response.valueRanges || []).map(({ valueRange, dataFilters }) => [key(dataFilters?.[0]?.gridRange), valueRange]));
+    return gridRanges.map((range) => {
+      const result = found.get(key(range));
+      // Deletion relies on these row numbers: trust the range Google reports.
+      const row = result?.range?.match(/!?[A-Z]+(\d+)(?::[A-Z]+\d*)?$/)?.[1];
+      if (!row) throw new Error('External API sheets.googleapis.com: unexpected range');
+      return { firstRow: Number(row) - 1, values: result.values || [] };
+    });
   }
   async batch(id, requests) { return this.api(`${ROOT}/${id}:batchUpdate`, 'POST', { requests }); }
   cellRequest(target, row, values) {

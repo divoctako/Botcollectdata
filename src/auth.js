@@ -64,6 +64,9 @@ export async function hasSession(request, env) {
     .find((s) => s.startsWith('archive_session='))?.slice('archive_session='.length);
   return (await readObject(value, sessionKey(env)))?.purpose === 'session';
 }
+export async function requireSession(request, env) {
+  if (!await hasSession(request, env)) throw new HttpError(401, 'กรุณาใส่รหัสผ่านอีกครั้ง');
+}
 // Per-isolate only: a D1 counter would let strangers use up the write quota
 // that message ingestion depends on. The minimum length does the heavy lifting.
 const failures = new Map();

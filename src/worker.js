@@ -1,6 +1,7 @@
 import { json, secure, HttpError, requireSameOrigin } from './http.js';
-import { configuration, hasSession, login, logout } from './auth.js';
+import { configuration, hasSession, login, logout, requireSession } from './auth.js';
 import { webhook } from './line.js';
+import { deleteMessages, listGroups, listMessages } from './archive.js';
 import { health } from './store.js';
 import { drain } from './sync.js';
 import { maintain } from './maintenance.js';
@@ -37,6 +38,22 @@ async function route(request, env, ctx) {
     // Anyone with the link can call this: reveal nothing before the password.
     if (!await hasSession(request, env)) return json({ authenticated: false, ready: configuration(env).web });
     return json({ authenticated: true, ...await health(env, configuration(env)) });
+  }
+  if (url.pathname === '/api/groups' && request.method === 'GET') {
+    await requireSession(request, env);
+    return json(await listGroups(env, Object.fromEntries(url.searchParams)));
+  }
+  if (url.pathname === '/api/messages' && request.method === 'GET') {
+    await requireSession(request, env);
+    return json(await listMessages(env, Object.fromEntries(url.searchParams)));
+  }
+  if (url.pathname === '/api/messages/delete' && request.method === 'POST') {
+    requireSameOrigin(request, env);
+    await requireSession(request, env);
+    let input;
+    try { input = await request.json(); } catch { /* handled below */ }
+    if (!input || typeof input !== 'object') throw new HttpError(400, 'คำขอไม่ถูกต้อง');
+    return json(await deleteMessages(env, input));
   }
   if (url.pathname === '/auth/logout' && request.method === 'POST') {
     requireSameOrigin(request, env);

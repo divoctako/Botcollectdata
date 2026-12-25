@@ -21,7 +21,7 @@ export async function acquireLease(env, name, ttl = 90_000) {
 }
 export const releaseLease = (env, name, token) => run(env, 'DELETE FROM leases WHERE name=? AND token=?', name, token);
 
-// Only what the status page shows. No group names, message text or file links.
+// Shown on every page. Keep it free of group names and message text.
 export async function health(env, configured) {
   const pending = await one(env, `SELECT COUNT(*) AS count, MIN(received_at_ms) AS oldest
     FROM message_events WHERE sheets_synced_at_ms IS NULL`);

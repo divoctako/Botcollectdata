@@ -3,44 +3,81 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101f1b">
-  <title>LINE Archive — บันทึกทุกบทสนทนา</title>
+  <meta name="theme-color" content="#150016">
+  <title>LINE Archive</title>
   <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/app.js"></script><script type="module" src="/glass.js"></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <canvas class="glass-canvas" aria-hidden="true" hidden></canvas>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="/" aria-label="LINE Archive หน้าหลัก"><span class="brand-icon">L<span>↗</span></span><span>LINE <strong>Archive</strong><small>YOUR CONVERSATION LIBRARY</small></span></a>
-      <div class="workspace-label">พื้นที่ส่วนตัว</div>
-      <div class="sidebar-note"><span class="small-dot"></span><strong>อ่านข้อความใน Google Sheets</strong><p>เปิดไฟล์ LINE Archive<br>จาก Google Drive ของคุณ</p></div>
-      <div class="sidebar-bottom"><span class="avatar">P</span><div><strong>Personal workspace</strong><small>Cloudflare · Google Sheets</small></div></div>
-    </aside>
-    <main id="overview">
-      <header class="topbar"><div><span class="breadcrumb">พื้นที่ทำงาน</span><span class="slash">/</span><span>ภาพรวม</span></div><div class="topbar-right"><span class="time-label">เวลาประเทศไทย · UTC+7</span><button id="logout" class="text-button" hidden>ออกจากระบบ</button></div></header>
-      <section class="page-heading"><div class="heading-copy"><div class="eyebrow">CONVERSATION INTELLIGENCE</div><h1>ทุกบทสนทนา อยู่ในที่เดียว</h1><p>บันทึกข้อความจากกลุ่ม LINE ลง Google Sheets แยกแท็บตามกลุ่ม</p></div><span class="live-badge" id="connection-badge"><span class="small-dot"></span> <span id="connection-text">กำลังตรวจสอบระบบ</span></span></section>
-      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-      <section id="login-panel" class="login-panel" hidden>
-        <div class="login-symbol">↗</div><div><div class="eyebrow">PRIVATE STATUS</div><h2>ใส่รหัสผ่าน</h2><p id="login-description">ใส่รหัสผ่านเพื่อดูสถานะของระบบ เบราว์เซอร์นี้จะจำไว้ 30 วัน</p></div>
-        <form id="login-form" class="login-form" hidden>
-          <input type="text" name="username" value="LINE Archive" autocomplete="username" hidden>
-          <label for="password">รหัสผ่าน</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
-          <button id="login-button" class="button primary" type="submit">เข้าดูสถานะ</button>
-        </form>
+  <header class="top">
+    <a class="brand" href="#/">LINE Archive</a>
+    <div class="top-actions" id="top-actions" hidden>
+      <button id="refresh" class="quiet" type="button">รีเฟรช</button>
+      <button id="logout" class="quiet" type="button">ออกจากระบบ</button>
+    </div>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <p id="booting" class="empty">กำลังโหลด</p>
+
+    <section id="login-panel" class="login" hidden>
+      <h1>ใส่รหัสผ่าน</h1>
+      <p id="login-description">เบราว์เซอร์นี้จะจำไว้ 30 วัน</p>
+      <form id="login-form" hidden>
+        <input type="text" name="username" value="LINE Archive" autocomplete="username" hidden>
+        <label for="password">รหัสผ่าน</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button id="login-button" class="primary" type="submit">เข้าสู่ระบบ</button>
+      </form>
+    </section>
+
+    <div id="dashboard" hidden>
+      <section id="groups-view">
+        <dl class="capsules" aria-label="สถานะระบบ">
+          <div><dt>ระบบ</dt><dd id="health"></dd></div>
+          <div><dt>บันทึกล่าสุด</dt><dd id="last-sync"></dd></div>
+          <div><dt>รอบันทึก</dt><dd id="pending-count"></dd></div>
+        </dl>
+        <h1>กลุ่ม</h1>
+        <ul id="groups" class="rows"></ul>
+        <p id="groups-empty" class="empty" hidden></p>
+        <button id="groups-more" class="secondary more" type="button" hidden>โหลดกลุ่มเพิ่ม</button>
       </section>
-      <div id="dashboard" hidden>
-        <section class="stats-grid" aria-label="สถานะระบบ">
-          <article class="stat-card"><div class="stat-label">สถานะระบบ <span>◉</span></div><div class="stat-number stat-text" id="health">—</div><div class="stat-caption">การตั้งค่าและการเขียนลงชีต</div></article>
-          <article class="stat-card"><div class="stat-label">บันทึกล่าสุด <span>↗</span></div><div class="stat-number stat-text" id="last-sync">—</div><div class="stat-caption">เวลาประเทศไทย</div></article>
-          <article class="stat-card"><div class="stat-label">รายการค้าง <span>◷</span></div><div class="stat-number" id="pending-count">—</div><div class="stat-caption">ระบบส่งใหม่ให้อัตโนมัติ</div></article>
-        </section>
-        <div class="status-actions"><button id="refresh" class="button secondary">↻ รีเฟรชสถานะ</button></div>
+
+      <section id="messages-view" hidden>
+        <a class="back" href="#/">กลับไปหน้ากลุ่ม</a>
+        <div class="title-row">
+          <div><h1 id="group-name" tabindex="-1"></h1><p id="message-total" class="muted" aria-live="polite"></p></div>
+          <button id="open-delete" class="danger" type="button">ลบข้อความ</button>
+        </div>
+        <form id="filter" class="range">
+          <label>ตั้งแต่<input id="filter-from" type="date"></label>
+          <label>ถึง<input id="filter-to" type="date"></label>
+          <button class="secondary" type="submit">แสดงช่วงนี้</button>
+          <button id="filter-clear" class="quiet" type="button" hidden>แสดงทั้งหมด</button>
+        </form>
+        <div id="messages"></div>
+        <p id="messages-empty" class="empty" hidden></p>
+        <button id="messages-more" class="secondary more" type="button" hidden>โหลดข้อความเก่ากว่านี้</button>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <h2 id="delete-title">ลบข้อความตามช่วงวัน</h2>
+      <p id="delete-group" class="muted"></p>
+      <div class="range">
+        <label>ตั้งแต่<input id="delete-from" type="date" required></label>
+        <label>ถึง<input id="delete-to" type="date" required></label>
       </div>
-      <section class="how-it-works"><span class="flow-label">เส้นทางของข้อความ</span><div><strong><span class="line-mark">L</span> LINE Group</strong><span>→</span><strong>Cloudflare Workers</strong><span>→</span><strong><span class="sheet-mark">▤</span> Google Sheets</strong></div><small>เพิ่มข้อความเป็นแถวใหม่ · กันรายการซ้ำ</small></section>
-      <footer><span>LINE Archive <span class="footer-dot">·</span> พื้นที่เก็บบทสนทนาส่วนตัว</span><span id="last-refresh">ยังไม่ได้โหลดสถานะ</span></footer>
-    </main>
-  </div>
+      <p id="delete-count" class="count" role="status" aria-live="polite"></p>
+      <p class="muted">ข้อความจะถูกลบออกจากไฟล์ Google Sheets และกู้คืนจากหน้านี้ไม่ได้</p>
+      <div class="dialog-actions">
+        <button id="delete-cancel" class="quiet" type="button">ยกเลิก</button>
+        <button id="delete-submit" class="danger solid" type="submit" disabled>ลบข้อความ</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

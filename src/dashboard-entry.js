@@ -10,9 +10,7 @@ function environment(env) {
     async fetch(request) {
       const asset = assets[new URL(request.url).pathname];
       if (!asset || !['GET', 'HEAD'].includes(request.method)) return new Response('Not found', { status: 404 });
-      const body = request.method === 'HEAD' ? null : asset.encoding === 'base64'
-        ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
-      return new Response(body, {
+      return new Response(request.method === 'HEAD' ? null : asset.body, {
         headers: { 'content-type': asset.type, 'cache-control': 'no-cache' },
       });
     },
