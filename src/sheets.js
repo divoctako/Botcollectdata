@@ -1,11 +1,11 @@
 import { googleToken } from './auth.js';
 import { externalJson } from './http.js';
-import { one, rows, run, setting, setSetting, stmt } from './store.js';
+import { ARCHIVE_KEY, one, rows, run, setting, setSetting, stmt } from './store.js';
 import { thaiTime } from './projection.js';
-import { enrichOriginal } from './line.js';
+import { enrichOriginal, groupName } from './line.js';
 
-export const groupWorkbookKey = (groupId) => `group:${groupId}`;
 const LEDGER_TITLE = '_archive_events';
+const LEDGER_GROUP = '*'; // The hidden receipt tab is shared by every group.
 const HEADERS = ['คนส่ง', 'ข้อความที่ส่ง', 'เวลา'];
 
 const ROOT = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -13,6 +13,22 @@ const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const quote = (title) => `'${title.replaceAll("'", "''")}'`;
 const qEscape = (value) => value.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
+
+// Stable per group, so a tab whose creation response was lost can be recognized.
+export function groupSheetId(groupId) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < groupId.length; i++) hash = Math.imul(hash ^ groupId.charCodeAt(i), 0x01000193);
+  return 1000 + ((hash >>> 0) % 2_000_000_000);
+}
+export function tabTitle(name, usedTitles) {
+  const used = new Set(usedTitles.map((title) => title.toLowerCase()));
+  const plain = name.replace(/[\[\]*?:/\\\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[' ]+|[' ]+$/g, '');
+  // Google allows 100 UTF-16 units; 45 characters leaves room for emoji and a suffix.
+  const clean = Array.from(plain).slice(0, 45).join('') || 'กลุ่ม LINE';
+  let title = clean;
+  for (let i = 2; used.has(title.toLowerCase()); i++) title = `${clean} (${i})`;
+  return title;
+}
 
 export class GoogleSheets {
   constructor(env, leaseToken) { this.env = env; this.leaseToken = leaseToken; }
@@ -61,77 +77,105 @@ export class GoogleSheets {
       name: title, mimeType, appProperties: { archiveKey: key, archiveNamespace: this.env.ARCHIVE_NAMESPACE || new URL(this.env.APP_URL).origin }, ...(parent ? { parents: [parent] } : {}),
     })).id;
   }
-  async groupTarget(groupId) {
-    const key = groupWorkbookKey(groupId);
-    const existing = await one(this.env, `SELECT w.spreadsheet_id, m.sheet_id AS message_sheet_id,
+  async groupTarget(groupId, knownSheets) {
+    const known = await one(this.env, `SELECT w.spreadsheet_id, m.sheet_id AS message_sheet_id,
       h.sheet_id AS ledger_sheet_id, h.title AS ledger_title, h.capacity AS ledger_capacity
-      FROM workbooks w JOIN sheet_targets m ON m.month=w.month AND m.kind='messages'
-      JOIN sheet_targets h ON h.month=w.month AND h.kind='history' WHERE w.month=?`, key);
-    if (existing) return existing;
+      FROM workbooks w JOIN sheet_targets h ON h.month=w.month AND h.kind='history' AND h.group_id=?
+      LEFT JOIN sheet_targets m ON m.month=w.month AND m.kind='messages' AND m.group_id=?
+      WHERE w.month=?`, LEDGER_GROUP, groupId, ARCHIVE_KEY);
+    const oldId = known?.message_sheet_id ?? null;
+    if (oldId !== null && (!knownSheets || knownSheets.some(({ sheetId }) => sheetId === oldId))) return known;
 
-    const group = await one(this.env, 'SELECT display_name FROM chat_groups WHERE group_id=?', groupId);
-    let folder = await setting(this.env, 'folder_id');
-    if (!folder) {
-      folder = await this.file('line-archive-folder', 'LINE Archive', 'application/vnd.google-apps.folder');
-      await setSetting(this.env, 'folder_id', folder);
+    let bookId = known?.spreadsheet_id;
+    if (!bookId) {
+      let folder = await setting(this.env, 'folder_id');
+      if (!folder) {
+        folder = await this.file('line-archive-folder', 'LINE Archive', 'application/vnd.google-apps.folder');
+        await setSetting(this.env, 'folder_id', folder);
+      }
+      bookId = await this.file(ARCHIVE_KEY, 'LINE Archive', undefined, folder);
     }
-    const bookId = await this.file(key, group?.display_name || `LINE Archive — ${groupId}`, undefined, folder);
-    const meta = await this.api(`${ROOT}/${bookId}?fields=sheets(properties)`);
-    const sheets = (meta.sheets || []).map(({ properties }) => properties);
+    const sheets = knownSheets || await this.sheetProperties(bookId);
     const ledger = sheets.find(({ title }) => title === LEDGER_TITLE);
-    const messages = sheets.find(({ title }) => title === 'ข้อความ') || sheets.find(({ sheetId }) => sheetId !== ledger?.sheetId);
-    const messageId = messages?.sheetId ?? 100;
-    let ledgerId = ledger?.sheetId ?? 101;
-    while (!ledger && (ledgerId === messageId || sheets.some(({ sheetId }) => sheetId === ledgerId))) ledgerId++;
-    if (!ledger) {
-      const properties = { sheetId: messageId, title: 'ข้อความ', gridProperties: { frozenRowCount: 1, columnCount: HEADERS.length } };
-      await this.batch(bookId, [
-        messages ? { updateSheetProperties: { properties, fields: 'title,gridProperties.frozenRowCount,gridProperties.columnCount' } }
-          : { addSheet: { properties } },
+    const taken = new Set((await rows(this.env,
+      'SELECT sheet_id FROM sheet_targets WHERE month=? AND group_id<>?', ARCHIVE_KEY, groupId)).map((r) => r.sheet_id));
+    // A deleted tab gets the next ID rather than reusing one Google has retired.
+    let messageId = oldId === null ? groupSheetId(groupId) : oldId + 1;
+    while (taken.has(messageId) || ledger?.sheetId === messageId) messageId++;
+
+    const requests = [];
+    let title = sheets.find(({ sheetId }) => sheetId === messageId)?.title;
+    if (!title) {
+      const name = await groupName(this.env, groupId);
+      if (name) await run(this.env, 'UPDATE chat_groups SET display_name=? WHERE group_id=? AND display_name IS NULL', name, groupId);
+      title = tabTitle(name || groupId, [LEDGER_TITLE, ...sheets.map((sheet) => sheet.title)]);
+      requests.push(
+        { addSheet: { properties: { sheetId: messageId, title,
+          gridProperties: { rowCount: 100, columnCount: HEADERS.length, frozenRowCount: 1 } } } },
         this.cellRequest({ sheet_id: messageId }, 1, HEADERS),
-        { addSheet: { properties: { sheetId: ledgerId, title: LEDGER_TITLE, hidden: true,
-          gridProperties: { rowCount: 100, columnCount: 1 } } } },
-      ]);
+      );
     }
+    let ledgerId = known?.ledger_sheet_id ?? ledger?.sheetId;
+    if (ledgerId === undefined) {
+      ledgerId = 101;
+      while (ledgerId === messageId || sheets.some(({ sheetId }) => sheetId === ledgerId)) ledgerId++;
+      requests.push({ addSheet: { properties: { sheetId: ledgerId, title: LEDGER_TITLE, hidden: true,
+        gridProperties: { rowCount: 100, columnCount: 1 } } } });
+      // Drive creates new files with one blank default tab (ID 0).
+      if (sheets.length === 1 && sheets[0].sheetId === 0) requests.push({ deleteSheet: { sheetId: 0 } });
+    }
+    if (requests.length) await this.batch(bookId, requests);
+
+    const capacity = known?.ledger_capacity ?? ledger?.gridProperties.rowCount ?? 100;
     await this.env.DB.batch([
-      stmt(this.env, 'INSERT INTO workbooks(month,spreadsheet_id,created_at_ms) VALUES (?,?,?)', key, bookId, Date.now()),
-      ...[['messages', messageId, 'ข้อความ'], ['history', ledgerId, LEDGER_TITLE]].map(([kind, id, title]) =>
-        stmt(this.env, 'INSERT INTO sheet_targets(month,group_id,kind,sheet_id,title) VALUES (?,?,?,?,?)',
-          key, groupId, kind, id, title)),
+      stmt(this.env, `INSERT INTO workbooks(month,spreadsheet_id,created_at_ms) VALUES (?,?,?)
+        ON CONFLICT(month) DO NOTHING`, ARCHIVE_KEY, bookId, Date.now()),
+      // An adopted ledger may already hold receipts: continue after its last row.
+      stmt(this.env, `INSERT INTO sheet_targets(month,group_id,kind,sheet_id,title,next_row,capacity)
+        VALUES (?,?,'history',?,?,?,?) ON CONFLICT(month,group_id,kind) DO NOTHING`,
+      ARCHIVE_KEY, LEDGER_GROUP, ledgerId, LEDGER_TITLE, ledger ? capacity + 1 : 2, capacity),
+      stmt(this.env, `INSERT INTO sheet_targets(month,group_id,kind,sheet_id,title) VALUES (?,?,'messages',?,?)
+        ON CONFLICT(month,group_id,kind) DO UPDATE SET sheet_id=excluded.sheet_id,title=excluded.title`,
+      ARCHIVE_KEY, groupId, messageId, title),
     ]);
-    return { spreadsheet_id: bookId, message_sheet_id: messageId, ledger_sheet_id: ledgerId, ledger_title: LEDGER_TITLE, ledger_capacity: 100 };
+    return { spreadsheet_id: bookId, message_sheet_id: messageId, ledger_sheet_id: ledgerId,
+      ledger_title: LEDGER_TITLE, ledger_capacity: capacity };
+  }
+  async sheetProperties(bookId) {
+    return ((await this.api(`${ROOT}/${bookId}?fields=sheets(properties)`)).sheets || []).map(({ properties }) => properties);
+  }
+  async writtenToOldFile(event, reference) {
+    // An event left pending by an earlier version may already be in its old file.
+    const reserved = await rows(this.env, `SELECT r.row_number, t.title, w.spreadsheet_id
+      FROM sheet_rows r JOIN sheet_targets t ON t.month=r.month AND t.group_id=r.group_id AND t.kind='history'
+      JOIN workbooks w ON w.month=r.month
+      WHERE r.group_id=? AND r.month<>? AND w.expired=0
+        AND ((r.kind='history' AND r.reference_id=?) OR (r.kind='messages' AND r.reference_id=?))`,
+    event.group_id, ARCHIVE_KEY, event.webhook_event_id, reference);
+    for (const old of reserved) {
+      const cell = `A${old.row_number}`;
+      try {
+        const value = await this.values(old.spreadsheet_id, `${quote(old.title)}!${cell}:${cell}`);
+        if (value[0]?.[0] === event.webhook_event_id) return true;
+      } catch (error) {
+        // A reserved row may be outside the old grid or the user may have removed the old file.
+        if (![400, 404, 410].includes(error.status)) throw error;
+      }
+    }
+    return false;
   }
   async prepareEvent(event) {
     if (event.event_type === 'unsent') return null;
-    const key = groupWorkbookKey(event.group_id);
     const reference = `event:${event.webhook_event_id}`;
     let row = (await one(this.env, `SELECT row_number FROM sheet_rows
       WHERE group_id=? AND kind='messages' AND reference_id=? AND month=?`,
-    event.group_id, reference, key))?.row_number;
+    event.group_id, reference, ARCHIVE_KEY))?.row_number;
+    if (!row && await this.writtenToOldFile(event, reference)) return null;
 
-    if (!row) {
-      // A pending event from the previous writer may already exist in a monthly file.
-      const legacy = await one(this.env, `SELECT r.row_number, t.title, w.spreadsheet_id
-        FROM sheet_rows r JOIN sheet_targets t USING(month,group_id,kind)
-        JOIN workbooks w USING(month)
-        WHERE r.group_id=? AND r.kind='history' AND r.reference_id=? AND w.expired=0`,
-      event.group_id, event.webhook_event_id);
-      if (legacy) {
-        const cell = `A${legacy.row_number}`;
-        try {
-          const value = await this.values(legacy.spreadsheet_id, `${quote(legacy.title)}!${cell}:${cell}`);
-          if (value[0]?.[0] === event.webhook_event_id) return null;
-        } catch (error) {
-          // A reserved row may be outside the old grid or the user may have removed the old file.
-          if (![400, 404, 410].includes(error.status)) throw error;
-        }
-      }
-    }
-
-    const target = await this.groupTarget(event.group_id);
+    let target = await this.groupTarget(event.group_id);
     if (row) {
-      const meta = await this.api(`${ROOT}/${target.spreadsheet_id}?fields=sheets(properties)`);
-      const ledger = meta.sheets.find(({ properties }) => properties.sheetId === target.ledger_sheet_id)?.properties;
+      const sheets = await this.sheetProperties(target.spreadsheet_id);
+      const ledger = sheets.find(({ sheetId }) => sheetId === target.ledger_sheet_id);
       if (!ledger) throw new Error('ไม่พบแท็บระบบสำหรับตรวจรายการซ้ำ');
       if (row <= ledger.gridProperties.rowCount) {
         const cell = `A${row}`;
@@ -139,20 +183,26 @@ export class GoogleSheets {
         if (value[0]?.[0] === event.webhook_event_id) return null;
         if (value[0]?.[0]) throw new Error('แถวระบบมีเหตุการณ์อื่นอยู่แล้ว');
       }
+      // Recreate the group's tab if the owner deleted it.
+      target = await this.groupTarget(event.group_id, sheets);
     } else {
-      const counter = await one(this.env, "SELECT next_row FROM sheet_targets WHERE month=? AND kind='history'", key);
+      const counter = await one(this.env, "SELECT next_row FROM sheet_targets WHERE month=? AND group_id=? AND kind='history'",
+        ARCHIVE_KEY, LEDGER_GROUP);
       row = counter.next_row;
       await this.env.DB.batch([
         stmt(this.env, `INSERT INTO sheet_rows(group_id,kind,reference_id,month,row_number,recorded_at_ms)
-          VALUES (?,'messages',?,?,?,?)`, event.group_id, reference, key, row, Date.now()),
-        stmt(this.env, "UPDATE sheet_targets SET next_row=next_row+1 WHERE month=? AND kind='history'", key),
+          VALUES (?,'messages',?,?,?,?) ON CONFLICT(group_id,kind,reference_id) DO UPDATE SET
+          month=excluded.month,row_number=excluded.row_number,recorded_at_ms=excluded.recorded_at_ms`,
+        event.group_id, reference, ARCHIVE_KEY, row, Date.now()),
+        stmt(this.env, "UPDATE sheet_targets SET next_row=next_row+1 WHERE month=? AND group_id=? AND kind='history'",
+          ARCHIVE_KEY, LEDGER_GROUP),
       ]);
     }
 
     const original = await enrichOriginal(this.env, await one(this.env,
       'SELECT * FROM messages WHERE group_id=? AND message_id=?', event.group_id, event.message_id));
     return {
-      bookId: target.spreadsheet_id, target, row, groupId: event.group_id, eventId: event.webhook_event_id,
+      bookId: target.spreadsheet_id, target, row, eventId: event.webhook_event_id,
       values: [original?.sender_display_name || original?.sender_id || 'ไม่ทราบผู้ส่ง', event.text, thaiTime(event.event_at_ms)],
     };
   }
@@ -162,8 +212,7 @@ export class GoogleSheets {
     const maxRow = Math.max(...prepared.map(({ row }) => row));
     let capacity = target.ledger_capacity;
     if (maxRow > capacity) {
-      const meta = await this.api(`${ROOT}/${bookId}?fields=sheets(properties)`);
-      const ledger = meta.sheets.find(({ properties }) => properties.sheetId === target.ledger_sheet_id)?.properties;
+      const ledger = (await this.sheetProperties(bookId)).find(({ sheetId }) => sheetId === target.ledger_sheet_id);
       if (!ledger) throw new Error('ไม่พบแท็บระบบสำหรับตรวจรายการซ้ำ');
       const actual = ledger.gridProperties.rowCount;
       capacity = Math.max(actual, Math.ceil(maxRow / 100) * 100);
@@ -171,9 +220,10 @@ export class GoogleSheets {
         sheetId: target.ledger_sheet_id, dimension: 'ROWS', length: capacity - actual,
       } });
     }
-    requests.push({ appendCells: {
-      sheetId: target.message_sheet_id,
-      rows: prepared.map(({ values }) => ({ values: values.map((value) => ({
+    const byTab = Map.groupBy(prepared, (item) => item.target.message_sheet_id);
+    for (const [sheetId, items] of byTab) requests.push({ appendCells: {
+      sheetId,
+      rows: items.map(({ values }) => ({ values: values.map((value) => ({
         userEnteredValue: { stringValue: value },
       })) })),
       fields: 'userEnteredValue',
@@ -185,8 +235,8 @@ export class GoogleSheets {
     // rows does not change receipt coordinates or cause a replay to restore them.
     await this.batch(bookId, requests);
     if (capacity > target.ledger_capacity) {
-      await run(this.env, "UPDATE sheet_targets SET capacity=? WHERE month=? AND kind='history'",
-        capacity, groupWorkbookKey(prepared[0].groupId));
+      await run(this.env, "UPDATE sheet_targets SET capacity=? WHERE month=? AND group_id=? AND kind='history'",
+        capacity, ARCHIVE_KEY, LEDGER_GROUP);
     }
   }
 }

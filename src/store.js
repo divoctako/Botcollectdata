@@ -1,3 +1,5 @@
+// Single live spreadsheet. Older 'group:<id>' and 'YYYY-MM' files are read-only history.
+export const ARCHIVE_KEY = 'archive';
 export const stmt = (env, sql, ...args) => {
   if (env._budget) env._budget.sql++;
   return env.DB.prepare(sql).bind(...args);
@@ -24,7 +26,9 @@ export async function stats(env) {
     SUM(CASE WHEN attempts > 0 THEN 1 ELSE 0 END) AS failed,
     MIN(received_at_ms) AS oldest FROM message_events WHERE sheets_synced_at_ms IS NULL`);
   const groups = await rows(env, `SELECT g.group_id,g.display_name,g.active,g.updated_at_ms,
-    COALESCE(p.count,0) AS pending FROM chat_groups g LEFT JOIN
+    t.sheet_id,COALESCE(p.count,0) AS pending FROM chat_groups g
+    LEFT JOIN sheet_targets t ON t.month='${ARCHIVE_KEY}' AND t.group_id=g.group_id AND t.kind='messages'
+    LEFT JOIN
     (SELECT group_id,COUNT(*) AS count FROM message_events WHERE sheets_synced_at_ms IS NULL GROUP BY group_id) p
     ON p.group_id=g.group_id ORDER BY g.updated_at_ms DESC LIMIT 100`);
   const errors = await rows(env, `SELECT webhook_event_id,group_id,attempts,last_error,next_attempt_at_ms
@@ -40,6 +44,6 @@ export async function stats(env) {
     workbooks: await rows(env, `SELECT w.month, w.spreadsheet_id, g.group_id, g.display_name
       FROM workbooks w LEFT JOIN chat_groups g ON w.month='group:' || g.group_id
       WHERE w.expired=0
-      ORDER BY (w.month LIKE 'group:%') DESC, g.display_name, w.month DESC`),
+      ORDER BY (w.month='${ARCHIVE_KEY}') DESC, (w.month LIKE 'group:%') DESC, g.display_name, w.month DESC`),
   };
 }

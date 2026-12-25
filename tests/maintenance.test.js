@@ -2,9 +2,9 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { testEnv } from './helpers.js';
 import { maintain } from '../src/maintenance.js';
-import { one, run, setSetting, setting } from '../src/store.js';
+import { ARCHIVE_KEY, one, run, setSetting, setting } from '../src/store.js';
 import { thaiMonth } from '../src/projection.js';
-import { GoogleSheets, groupWorkbookKey } from '../src/sheets.js';
+import { GoogleSheets } from '../src/sheets.js';
 
 const envs = [];
 afterEach(() => { while (envs.length) envs.pop().DB.close(); });
@@ -26,9 +26,11 @@ test('cache cleanup preserves the group deduplication receipts and pending event
   }
   await run(env, 'INSERT INTO sheet_rows VALUES (?,?,?,?,?,?)', 'g', 'history', 'pending', month, 2, old);
   await run(env, 'INSERT INTO sheet_rows VALUES (?,?,?,?,?,?)', 'g', 'history', 'completed', month, 3, old);
-  await run(env, 'INSERT INTO sheet_rows VALUES (?,?,?,?,?,?)', 'g', 'messages', 'event:completed', groupWorkbookKey('g'), 2, old);
+  await run(env, 'INSERT INTO sheet_rows VALUES (?,?,?,?,?,?)', 'g', 'messages', 'event:completed', 'group:g', 2, old);
+  await run(env, 'INSERT INTO sheet_rows VALUES (?,?,?,?,?,?)', 'g', 'messages', 'event:archived', ARCHIVE_KEY, 2, old);
   await maintain(env);
   assert.ok(await one(env, "SELECT * FROM sheet_rows WHERE reference_id='event:completed'"));
+  assert.ok(await one(env, "SELECT * FROM sheet_rows WHERE reference_id='event:archived'"));
   assert.equal(await one(env, "SELECT * FROM message_events WHERE webhook_event_id='completed'"), null);
   assert.ok(await one(env, "SELECT * FROM message_events WHERE webhook_event_id='pending'"));
   assert.ok(await one(env, "SELECT * FROM messages WHERE message_id='pending'"));

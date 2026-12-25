@@ -13,8 +13,8 @@ function element(tag, className, text) {
   return item;
 }
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
-function linkToSheet(link, spreadsheetId) {
-  link.href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit`;
+function linkToSheet(link, spreadsheetId, sheetId) {
+  link.href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit${sheetId == null ? '' : `#gid=${sheetId}`}`;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
 }
@@ -24,6 +24,7 @@ function renderGroups() {
   const groupFiles = new Map(current.workbooks
     .filter((file) => file.month.startsWith('group:') && file.spreadsheet_id)
     .map((file) => [file.month.slice(6), file.spreadsheet_id]));
+  const archiveFile = current.workbooks.find((file) => file.month === 'archive')?.spreadsheet_id;
   $('group-rows').replaceChildren();
   $('groups-empty').hidden = groups.length > 0;
   if (search && !groups.length) {
@@ -45,14 +46,15 @@ function renderGroups() {
     status.append(element('span', `status-pill${group.active ? '' : ' offline'}`, group.active ? '● เชื่อมต่อแล้ว' : 'บอตออกจากกลุ่มแล้ว'));
     row.append(status, element('td', 'subtle', number(group.pending)), element('td', 'subtle', date(group.updated_at_ms)));
     const file = element('td');
-    const spreadsheetId = groupFiles.get(group.group_id);
+    const hasTab = Boolean(archiveFile) && group.sheet_id != null;
+    const spreadsheetId = hasTab ? archiveFile : groupFiles.get(group.group_id);
     if (spreadsheetId) {
-      const open = element('a', 'group-sheet-link', 'เปิดไฟล์ ↗');
+      const open = element('a', 'group-sheet-link', hasTab ? 'เปิดแท็บ ↗' : 'เปิดไฟล์เดิม ↗');
       open.setAttribute('aria-label', `เปิด Google Sheets ของ ${group.display_name || group.group_id}`);
-      linkToSheet(open, spreadsheetId);
+      linkToSheet(open, spreadsheetId, hasTab ? group.sheet_id : null);
       file.append(open);
     } else {
-      file.append(element('span', 'subtle', 'ยังไม่มีไฟล์กลุ่ม'));
+      file.append(element('span', 'subtle', 'ยังไม่มีแท็บกลุ่ม'));
     }
     row.append(file);
     $('group-rows').append(row);
@@ -89,8 +91,9 @@ function render(data) {
     linkToSheet(card, workbook.spreadsheet_id);
     const copy = element('div', 'file-copy');
     const groupFile = workbook.month.startsWith('group:');
-    const title = groupFile ? (workbook.display_name || workbook.month.slice(6)) : `LINE Archive ${workbook.month}`;
-    copy.append(element('strong', '', title), element('small', '', groupFile ? 'ไฟล์ประจำกลุ่ม LINE' : 'คลังรายเดือนเดิม'));
+    const archive = workbook.month === 'archive';
+    const title = archive ? 'LINE Archive' : groupFile ? (workbook.display_name || workbook.month.slice(6)) : `LINE Archive ${workbook.month}`;
+    copy.append(element('strong', '', title), element('small', '', archive ? 'ไฟล์หลัก · แยกแท็บตามกลุ่ม' : groupFile ? 'ไฟล์รายกลุ่มเดิม' : 'คลังรายเดือนเดิม'));
     card.append(element('span', 'file-icon', '▤'), copy, element('span', 'file-arrow', '↗'));
     $('workbook-list').append(card);
   }

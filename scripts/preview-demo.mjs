@@ -18,8 +18,8 @@ createServer(async (req, res) => {
     res.end(JSON.stringify({
       demo: true, authenticated: true, email: 'demo@example.com', configuration: { google: true, line: true },
       googleConnected: true, pending, failed: 0, syncedEvents: 1284, lastSyncAt: Date.now() - 60_000,
-      groups: groups.map((g, i) => ({ ...g, pending: i === 0 ? pending : 0, updated_at_ms: Date.now() - (i + 1) * 86400_000 })),
-      workbooks: [], indexSpreadsheetId: null, errors: [],
+      groups: groups.map((g, i) => ({ ...g, sheet_id: 1000 + i, pending: i === 0 ? pending : 0, updated_at_ms: Date.now() - (i + 1) * 86400_000 })),
+      workbooks: [{ month: 'archive', spreadsheet_id: 'demo' }], indexSpreadsheetId: null, errors: [],
     })); return;
   }
   if (pathname === '/api/retry' && req.method === 'POST') {

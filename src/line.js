@@ -36,7 +36,7 @@ async function lineGet(env, path) {
     signal: AbortSignal.timeout(2500),
   });
 }
-async function groupName(env, groupId) {
+export async function groupName(env, groupId) {
   const existing = await one(env, 'SELECT * FROM chat_groups WHERE group_id=?', groupId);
   if (existing?.display_name && existing.updated_at_ms > Date.now() - 86400_000) return existing.display_name;
   try { return (await lineGet(env, `group/${encodeURIComponent(groupId)}/summary`)).groupName ?? existing?.display_name ?? null; }
