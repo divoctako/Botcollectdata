@@ -21,29 +21,22 @@ export async function acquireLease(env, name, ttl = 90_000) {
 }
 export const releaseLease = (env, name, token) => run(env, 'DELETE FROM leases WHERE name=? AND token=?', name, token);
 
-export async function stats(env) {
-  const pending = await one(env, `SELECT COUNT(*) AS count,
-    SUM(CASE WHEN attempts > 0 THEN 1 ELSE 0 END) AS failed,
-    MIN(received_at_ms) AS oldest FROM message_events WHERE sheets_synced_at_ms IS NULL`);
-  const groups = await rows(env, `SELECT g.group_id,g.display_name,g.active,g.updated_at_ms,
-    t.sheet_id,COALESCE(p.count,0) AS pending FROM chat_groups g
-    LEFT JOIN sheet_targets t ON t.month='${ARCHIVE_KEY}' AND t.group_id=g.group_id AND t.kind='messages'
-    LEFT JOIN
-    (SELECT group_id,COUNT(*) AS count FROM message_events WHERE sheets_synced_at_ms IS NULL GROUP BY group_id) p
-    ON p.group_id=g.group_id ORDER BY g.updated_at_ms DESC LIMIT 100`);
-  const errors = await rows(env, `SELECT webhook_event_id,group_id,attempts,last_error,next_attempt_at_ms
-    FROM message_events WHERE sheets_synced_at_ms IS NULL AND last_error IS NOT NULL
-    ORDER BY received_at_ms LIMIT 10`);
+// Only what the status page shows. No group names, message text or file links.
+export async function health(env, configured) {
+  const pending = await one(env, `SELECT COUNT(*) AS count, MIN(received_at_ms) AS oldest
+    FROM message_events WHERE sheets_synced_at_ms IS NULL`);
+  const error = (await one(env, `SELECT last_error FROM message_events
+    WHERE sheets_synced_at_ms IS NULL AND last_error IS NOT NULL ORDER BY next_attempt_at_ms DESC LIMIT 1`))?.last_error || '';
+  let problem = null;
+  if (!configured.line) problem = 'ยังไม่ได้ตั้งค่า LINE ใน Cloudflare';
+  else if (!configured.google) problem = 'ยังไม่ได้ตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON หรือ SPREADSHEET_ID หรือค่าไม่ถูกต้อง';
+  else if (error.startsWith('กุญแจ') || error.includes('oauth2.googleapis.com')) problem = 'กุญแจ Service Account ใช้ไม่ได้ ตรวจค่า GOOGLE_SERVICE_ACCOUNT_JSON';
+  else if (error.includes('HTTP 403')) problem = 'บอตไม่มีสิทธิ์เขียนชีต ตรวจว่าแชร์ไฟล์ให้อีเมล Service Account เป็น Editor และเปิด Google Sheets API แล้ว';
+  else if (error.includes('HTTP 404')) problem = 'ไม่พบไฟล์ชีต ตรวจค่า SPREADSHEET_ID';
+  else if (error.startsWith('ไม่พบแท็บระบบ')) problem = 'แท็บระบบ _archive_events หายไปจากไฟล์ชีต กู้คืนจากประวัติเวอร์ชันของไฟล์';
+  else if (pending.oldest && pending.oldest < Date.now() - 10 * 60_000) problem = 'มีรายการค้างนานเกิน 10 นาที ระบบยังลองส่งใหม่อัตโนมัติ';
   return {
-    pending: pending.count, failed: pending.failed || 0, oldest: pending.oldest,
-    groups, errors,
-    syncedEvents: Number(await setting(env, 'synced_events') || 0),
+    healthy: !problem, problem, pending: pending.count,
     lastSyncAt: Number(await setting(env, 'last_sync_at') || 0) || null,
-    lastMaintenanceAt: Number(await setting(env, 'last_maintenance_at') || 0) || null,
-    indexSpreadsheetId: await setting(env, 'index_spreadsheet_id'),
-    workbooks: await rows(env, `SELECT w.month, w.spreadsheet_id, g.group_id, g.display_name
-      FROM workbooks w LEFT JOIN chat_groups g ON w.month='group:' || g.group_id
-      WHERE w.expired=0
-      ORDER BY (w.month='${ARCHIVE_KEY}') DESC, (w.month LIKE 'group:%') DESC, g.display_name, w.month DESC`),
   };
 }

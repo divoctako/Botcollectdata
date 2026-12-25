@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINE Archive — ทดลองการทำงาน</title>
+<style>
+:root{font:15px/1.55 "Noto Sans Thai",Tahoma,system-ui,sans-serif;color:#192e25;background:#f3f6f1;--ink:#192e25;--green:#215941;--line:#dce5db;--muted:#53685a}
+*{box-sizing:border-box}body{margin:0}a{color:inherit}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6d9d57;outline-offset:3px}
+.shell{display:grid;grid-template-columns:205px minmax(0,1fr);min-height:100vh}.nav{position:sticky;top:0;height:100vh;padding:28px 18px;background:#12281e;color:#edf6e9}.brand{display:flex;align-items:center;gap:10px;margin-bottom:30px;font-size:20px;font-weight:700}.logo{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#bae1a8;color:#132d20}.nav a{display:block;padding:10px 12px;margin:4px 0;border-radius:8px;text-decoration:none;color:#d9edda}.nav a:hover{background:#284c39}.nav small{display:block;color:#acc7b5;margin:20px 12px}
+main{padding:30px clamp(20px,4vw,65px) 60px;max-width:1450px;width:100%;margin:auto}header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}h1{font-size:clamp(26px,4vw,42px);line-height:1.18;margin:8px 0}h2{font-size:22px;margin:0 0 4px}h3{margin:0 0 4px}p{margin:0 0 12px;color:var(--muted)}.tag{display:inline-block;background:#e3efdc;color:#2b5e37;padding:4px 11px;border-radius:999px;font-size:13px;font-weight:700}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}.card,.panel{border:1px solid var(--line);border-radius:13px;background:white;padding:17px}.card strong{display:block;font-size:28px}.card span,small{color:var(--muted)}.section{margin-top:26px;scroll-margin-top:16px}
+.controls{display:grid;grid-template-columns: minmax(120px,1fr) minmax(110px,.75fr) minmax(140px,1.6fr);gap:10px}label,legend{font-weight:700}input,select{width:100%;margin-top:5px;border:1px solid #c9d6ca;border-radius:7px;padding:8px;background:#fff;color:var(--ink)}.actions,.files,.scenarios{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.btn,.tab,.file{border:1px solid #cbdacc;border-radius:8px;padding:8px 12px;background:white;color:var(--ink)}.primary,.tab[aria-selected=true],.file[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}.summary{background:#edf5e9;border-radius:8px;padding:10px 12px;margin:12px 0 0;color:#214a34}
+.table{overflow:auto;border:1px solid var(--line);border-radius:10px;background:white;margin-top:10px}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:9px 13px;border-bottom:1px solid var(--line);vertical-align:top}th{white-space:nowrap;background:#edf4eb;font-size:13px}tr:last-child td{border:0}.num{width:42px;color:var(--muted);text-align:right}.blank{text-align:center;color:var(--muted)}.files .file{min-width:155px;text-align:left}.files .file span{display:block;font-size:12px;opacity:.85}.path{margin:12px 0 2px;color:var(--muted)}.note{margin-top:8px}.danger{color:#79322b}.sheet-message{overflow-wrap:anywhere;min-width:150px}.step{padding-top:10px}
+@media(max-width:760px){.shell{display:block}.nav{position:static;height:auto;padding:12px 15px;display:flex;align-items:center;flex-wrap:wrap}.nav .brand{margin:0 14px 0 0}.nav small{display:none}.nav a{padding:6px 8px}.controls{grid-template-columns:1fr 1fr}.controls label:last-child{grid-column:1/-1}.card{padding:11px}main{padding-top:20px}}@media(max-width:460px){header{display:block}.stats{gap:6px}.card span{font-size:12px}.card strong{font-size:23px}th,td{padding:7px 9px}}
+</style>
+<div class="shell">
+  <nav class="nav" aria-label="เมนู LINE Archive"><div class="brand"><span class="logo">L</span> LINE Archive</div><a href="#overview">ภาพรวม</a><a href="#groups">กลุ่มสนทนา</a><a href="#library">คลัง Google Sheets</a><small>ข้อมูลจำลองในเครื่อง</small></nav>
+  <main id="overview">
+    <header><div><span class="tag">เดโมแบบโต้ตอบ</span><h1>จากกลุ่ม LINE ถึงไฟล์ประจำกลุ่ม</h1><p>ลองรับข้อความ ระบายคิว และเปิดดูว่าแต่ละกลุ่มเพิ่มแถวในไฟล์เดิมอย่างไร แม้ข้อความจะมาจากคนละเดือน</p></div><button type="button" class="btn" id="reset">เริ่มเดโมใหม่</button></header>
+    <div class="stats" aria-label="สถิติเดโม"><div class="card"><span>กลุ่มที่เชื่อมต่อ</span><strong id="stat-groups"></strong></div><div class="card"><span>ข้อความรอบันทึก</span><strong id="stat-pending"></strong></div><div class="card"><span>แถวในคลัง</span><strong id="stat-rows"></strong></div></div>
+    <section class="section panel" aria-labelledby="control-heading">
+      <h2 id="control-heading">ลองส่งข้อความจาก LINE</h2>
+      <form id="send-form"><div class="controls">
+        <label>กลุ่มสนทนา<select id="group-input"></select></label>
+        <label>คนส่ง<input id="sender-input" required maxlength="35" value="ป่าน"></label>
+        <label>ข้อความ<input id="message-input" required maxlength="160" value="ส่งสรุปรายงานให้แล้วนะคะ"></label>
+      </div><div class="actions"><button class="btn primary">รับข้อความเข้าคิว</button><button class="btn" type="button" id="sync">บันทึกคิวลงชีต</button><button class="btn" type="button" id="replay">จำลอง LINE ส่งเหตุการณ์เดิมซ้ำ</button></div></form>
+      <p class="summary" id="activity" role="status"></p>
+    </section>
+    <section class="section panel" aria-labelledby="walk-heading"><h2 id="walk-heading">ลองตามสถานการณ์</h2>
+      <div class="scenarios" role="tablist" aria-label="สถานการณ์">
+        <button class="tab" role="tab" data-case="month" aria-selected="true">ข้ามเดือน</button><button class="tab" role="tab" data-case="replay" aria-selected="false">LINE ส่งซ้ำ</button><button class="tab" role="tab" data-case="delete" aria-selected="false">ลบแถวเอง</button>
+      </div><div class="step" role="tabpanel"><p id="walk-copy"></p><button class="btn" id="walk-step"></button></div>
+    </section>
+    <section class="section" id="groups"><h2>กลุ่มสนทนา</h2><p>เลือกเปิดไฟล์กลุ่มจากตารางเพื่อดูข้อความที่บันทึกแล้ว</p>
+      <div class="table"><table><thead><tr><th scope="col">กลุ่ม LINE</th><th scope="col">สถานะบอต</th><th scope="col">รอบันทึก</th><th scope="col">แถวในชีต</th><th scope="col">ไฟล์กลุ่ม</th></tr></thead><tbody id="group-rows"></tbody></table></div>
+    </section>
+    <section class="section" id="library"><h2>คลัง Google Sheets</h2><p>โฟลเดอร์ <strong>LINE Archive</strong> เก็บไฟล์ของทุกกลุ่มไว้ด้วยกัน</p>
+      <div class="files" id="files" aria-label="ไฟล์ในโฟลเดอร์ LINE Archive"></div>
+      <div id="preview"><p class="path" id="path"></p><h3 id="sheet-title"></h3>
+        <div class="table"><table aria-labelledby="sheet-title"><thead><tr><th scope="col" class="num">แถว</th><th scope="col">คนส่ง</th><th scope="col">ข้อความที่ส่ง</th><th scope="col">เวลาไทย</th><th scope="col">จัดการในเดโม</th></tr></thead><tbody id="sheet-rows"></tbody></table></div>
+        <small class="note">ตารางนี้จำลองข้อมูลในไฟล์ Google Sheets การลบมีผลกับแถวที่เลือกในเดโมเท่านั้น</small>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const groups = [{id:'sales', name:'ฝ่ายขาย ขอนแก่น'}, {id:'service', name:'ทีมบริการลูกค้า'}, {id:'planning', name:'ทีมวางแผน'}];
+const initial = [
+  {id:1, group:'sales', sender:'เมย์', text:'ส่งยอดสรุปเดือนพฤศจิกายนแล้วค่ะ', time:'2026-11-30T09:20:00+07:00'},
+  {id:2, group:'sales', sender:'ต้น', text:'นัดประชุมทีมวันศุกร์ 10 โมงครับ', time:'2026-12-01T10:05:00+07:00'},
+  {id:3, group:'service', sender:'มุก', text:'ปิดเคสติดตามเรียบร้อยแล้วค่ะ', time:'2026-12-02T14:15:00+07:00'},
+];
+const label = (id) => groups.find((group) => group.id === id).name;
+const boot = () => ({queue:[], rows:[...initial], seen:initial.map(({id}) => id), files:['sales','service'], selected:'sales', nextId:4, last:null, note:'เลือกกลุ่มแล้วกดรับข้อความเข้าคิว หรือเลือกสถานการณ์ด้านล่าง'});
+function reduce(state, action) {
+  switch (action.type) {
+    case 'receive': {
+      const event = {id:state.nextId, group:action.group, sender:action.sender, text:action.text, time:action.time};
+      return {...state, last:event, nextId:state.nextId+1, queue:[...state.queue,event], note:'รับข้อความของกลุ่ม '+label(event.group)+' เข้าคิวแล้ว'};
+    }
+    case 'replay':
+      if (!state.last) return state;
+      if (state.seen.includes(state.last.id) || state.queue.some(({id}) => id === state.last.id)) return {...state,note:'พบรหัสเหตุการณ์เดิม จำนวนรายการในคิวและแถวในชีตเท่าเดิม'};
+      return {...state,queue:[...state.queue,state.last]};
+    case 'sync': {
+      if (!state.queue.length) return {...state,note:'ไม่มีข้อความที่รอบันทึก'};
+      const files = [...new Set([...state.files,...state.queue.map(({group}) => group)])];
+      const added = [...new Set(state.queue.map(({group}) => group))];
+      return {...state, queue:[], files, selected:added[0], rows:[...state.rows,...state.queue],
+        seen:[...state.seen,...state.queue.map(({id}) => id)], note:'บันทึก '+state.queue.length+' แถว ลง '+added.length+' ไฟล์แล้ว'};
+    }
+    case 'select': return {...state,selected:action.group};
+    case 'delete': return {...state,rows:state.rows.filter(({id}) => id !== action.id),note:'ลบแถวที่เลือกจากไฟล์จำลองแล้ว ข้อความใหม่ยังลงไฟล์เดิมได้'};
+    default: return boot();
+  }
+}
+let state = boot(), scenario = 'month', step = 0;
+const get = (id) => document.getElementById(id);
+const make = (tag,text,cls) => {const el=document.createElement(tag); el.textContent=text; if(cls)el.className=cls; return el;};
+const button = (text, run, cls='btn') => {const el=make('button',text,cls);el.type='button';el.onclick=run;return el;};
+const receive = (group,sender,text,time=new Date().toISOString()) => ({type:'receive',group,sender,text,time});
+const cases = {
+  month:{copy:'รับข้อความเดือนมกราคม แล้วเปิดไฟล์ฝ่ายขายเดิมที่มีข้อความเดือนพฤศจิกายนและธันวาคม',steps:[
+    ['รับข้อความเดือนมกราคม',()=>receive('sales','เมย์','ส่งแผนงานเดือนมกราคมแล้วค่ะ','2027-01-05T13:40:00+07:00')],
+    ['บันทึกลงไฟล์ฝ่ายขายเดิม',()=>({type:'sync'})]]},
+  replay:{copy:'บันทึกข้อความ แล้วจำลอง LINE ส่งเหตุการณ์เดียวกันอีกครั้ง จำนวนแถวควรเท่าเดิม',steps:[
+    ['รับข้อความตัวอย่าง',()=>receive('service','มุก','ลูกค้าได้รับเอกสารแล้วค่ะ')],['บันทึกลงชีต',()=>({type:'sync'})],['ส่งเหตุการณ์เดิมซ้ำ',()=>({type:'replay'})]]},
+  delete:{copy:'ลบแถวในไฟล์ฝ่ายขาย แล้วส่งข้อความใหม่เพื่อดูว่าแถวที่ลบจะไม่กลับมา',steps:[
+    ['ลบแถวตัวอย่างแรก',()=>({type:'delete',id:1})],['รับข้อความถัดไป',()=>receive('sales','ต้น','นัดหมายอัปเดตเป็นวันจันทร์ครับ')],['บันทึกแถวใหม่',()=>({type:'sync'})]]},
+};
+const localTime = (time) => new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'medium'}).format(new Date(time));
+function dispatch(action) {state=reduce(state,action);render();}
+function render() {
+  get('stat-groups').textContent=groups.length; get('stat-pending').textContent=state.queue.length; get('stat-rows').textContent=state.rows.length;
+  get('activity').textContent=state.note; get('sync').disabled=state.queue.length===0; get('replay').disabled=!state.last;
+  const entries = (group) => state.rows.filter((event) => event.group===group);
+  get('group-rows').replaceChildren(...groups.map(({id,name})=>{
+    const row=make('tr',''); row.append(make('td',name),make('td','เชื่อมต่อแล้ว'),make('td',state.queue.filter((e)=>e.group===id).length),make('td',entries(id).length));
+    const cell=make('td',''); if(state.files.includes(id))cell.append(button('เปิดไฟล์ ↗',()=>{dispatch({type:'select',group:id}); location.hash='library';}));else cell.textContent='รอข้อความแรก'; row.append(cell);return row;
+  }));
+  get('files').replaceChildren(...state.files.map((id)=>{
+    const file=button(label(id),()=>dispatch({type:'select',group:id}),'file');
+    file.setAttribute('aria-pressed',id===state.selected);file.append(make('span',entries(id).length+' แถว · ไฟล์ประจำกลุ่ม'));return file;
+  }));
+  get('path').textContent='LINE Archive / '+label(state.selected); get('sheet-title').textContent=label(state.selected)+' · ตัวอย่างแท็บข้อความ';
+  const rows = entries(state.selected).map((event,index)=>{
+    const row=make('tr',''); row.append(make('td',index+2,'num'),make('td',event.sender),make('td',event.text,'sheet-message'),make('td',localTime(event.time)));
+    const cell=make('td','');cell.append(button('ลบแถว',()=>dispatch({type:'delete',id:event.id}),'btn danger'));row.append(cell);return row;
+  });
+  if (!rows.length) {const row=make('tr','');const cell=make('td','ยังไม่มีข้อความในไฟล์นี้','blank');cell.colSpan=5;row.append(cell);rows.push(row);}
+  get('sheet-rows').replaceChildren(...rows);
+  const walk=cases[scenario];get('walk-copy').textContent=walk.copy;
+  get('walk-step').textContent=step<walk.steps.length?walk.steps[step][0]:'เล่นสถานการณ์นี้ใหม่';
+}
+get('group-input').append(...groups.map(({id,name})=>{const option=make('option',name);option.value=id;return option;}));
+get('send-form').onsubmit=(e)=>{e.preventDefault();const sender=get('sender-input').value.trim(),text=get('message-input').value.trim();if(sender&&text)dispatch(receive(get('group-input').value,sender,text));};
+get('sync').onclick=()=>dispatch({type:'sync'});get('replay').onclick=()=>dispatch({type:'replay'});
+get('reset').onclick=()=>{step=0;dispatch({type:'reset'});};
+document.querySelectorAll('[data-case]').forEach((tab)=>tab.onclick=()=>{scenario=tab.dataset.case;step=0;document.querySelectorAll('[data-case]').forEach((item)=>item.setAttribute('aria-selected',item===tab));dispatch({type:'reset'});});
+get('walk-step').onclick=()=>{const walk=cases[scenario];if(step===walk.steps.length){step=0;dispatch({type:'reset'});return;}if(step===0) state=boot();const action=walk.steps[step++][1]();dispatch(action);};
+render();
+</script>
+</html>

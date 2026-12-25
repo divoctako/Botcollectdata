@@ -1,10 +1,10 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { testEnv } from './helpers.js';
+import { testEnv, SHEET_ID } from './helpers.js';
 import { GoogleSheets, tabTitle } from '../src/sheets.js';
 import { drain } from '../src/sync.js';
 import { ingest, normalizeEvent } from '../src/line.js';
-import { ARCHIVE_KEY, one, run, stats, setSetting, acquireLease, releaseLease } from '../src/store.js';
+import { ARCHIVE_KEY, one, run, acquireLease, releaseLease } from '../src/store.js';
 
 const envs = [];
 afterEach(() => { while (envs.length) envs.pop().DB.close(); });
@@ -38,15 +38,7 @@ function fakeGoogle() {
   };
   state.newBook = newBook;
   state.api = async (url, method = 'GET', body) => {
-    if (url.startsWith('https://www.googleapis.com/drive/v3/files')) {
-      if (method === 'POST') {
-        const file = body.mimeType.endsWith('.folder') ? { id: 'folder' } : newBook(`book${files.length + 1}`);
-        if (file.id === 'folder') files.push(file);
-        file.key = body.appProperties.archiveKey; return { id: file.id };
-      }
-      const query = new URL(url).searchParams.get('q');
-      return { files: files.filter((f) => f.key && query.includes(`value='${f.key}'`)) };
-    }
+    assert.ok(url.startsWith('https://sheets.googleapis.com/v4/spreadsheets/'), url);
     const id = url.match(/spreadsheets\/([^/:?]+)/)[1];
     const book = files.find((f) => f.id === id) ?? fail(404, 'No file');
     if (url.endsWith(':batchUpdate')) {
@@ -58,8 +50,9 @@ function fakeGoogle() {
     }
     if (url.endsWith('?fields=sheets(properties)')) return { sheets: [...book.tabs].map(([sheetId, t]) => ({
       properties: { sheetId, title: t.title, gridProperties: { rowCount: t.rowCount } } })) };
-    const [, title, row] = decodeURIComponent(url.split('/values/')[1]).match(/^'(.+)'!A(\d+):A\d+$/);
+    const [, title, row] = decodeURIComponent(url.split('/values/')[1]).match(/^'(.+?)'(?:!A(\d+):A\d+)?$/);
     const tab = [...book.tabs.values()].find((t) => t.title === title) ?? fail(400, 'No tab');
+    if (!row) return tab.rows.size ? { values: [...tab.rows.values()] } : {};
     if (Number(row) > tab.rowCount) fail(400, 'Requested range exceeds grid limits');
     const value = tab.rows.get(Number(row));
     return value ? { values: [[value[0]]] } : {};
@@ -68,11 +61,10 @@ function fakeGoogle() {
 }
 async function fixture({ ready = true } = {}) {
   const env = testEnv(); envs.push(env);
-  await setSetting(env, 'google_refresh_token', 'fake-not-used');
   await addGroup(env, 'g', 'ทีมทดสอบ');
-  const google = fakeGoogle();
+  const google = fakeGoogle(); google.newBook(SHEET_ID);
   const sheets = new GoogleSheets(env); sheets.api = google.api;
-  const archive = () => google.files.find((f) => f.key === ARCHIVE_KEY);
+  const archive = () => google.files.find((f) => f.id === SHEET_ID);
   const tab = (title) => [...archive().tabs.values()].find((t) => t.title === title);
   if (ready) { await sheets.groupTarget('g'); google.writes = 0; }
   const send = async (id, type = 'message', text = '=SUM(1,2)', timestamp = Date.now(), groupId = 'g', messageId = '9007199254740993') => ingest(env, normalizeEvent({
@@ -162,16 +154,12 @@ test('every group gets its own tab in one shared file, written in one batch', as
   f.env.DB.resetCount();
   assert.equal((await drain(f.env, { sheets: f.sheets })).processed, 2);
   assert.ok(f.env.DB.queryCount() <= 50, `D1 queries: ${f.env.DB.queryCount()}`);
-  assert.equal(f.google.files.filter((file) => file.tabs).length, 1);
   assert.deepEqual([...f.archive().tabs.values()].map((t) => t.title).sort(), ['_archive_events', 'ทีมทดสอบ', 'ทีมทดสอบ (2)'].sort());
   assert.deepEqual(f.messages().get(1), ['คนส่ง', 'ข้อความที่ส่ง', 'เวลา']);
   assert.equal(f.messages().get(2)[1], 'จากกลุ่มแรก');
   assert.equal(f.messages('ทีมทดสอบ (2)').get(2)[1], 'จากกลุ่มสอง');
   assert.deepEqual([f.ledger().get(2)[0], f.ledger().get(3)[0]], ['a', 'b']);
   assert.equal(f.writes(), 3); // two tab setups + one message batch
-  const status = await stats(f.env);
-  assert.equal(status.workbooks[0].month, ARCHIVE_KEY);
-  assert.ok(status.groups.every((group) => f.archive().tabs.has(group.sheet_id)));
 });
 
 test('a tab created with a lost response is adopted instead of duplicated', async () => {
@@ -211,4 +199,29 @@ test('tab titles are safe, bounded and unique regardless of case', () => {
   assert.equal(tabTitle('Team', ['team', 'TEAM (2)']), 'Team (3)');
   assert.equal(tabTitle('???', []), 'กลุ่ม LINE');
   assert.ok(tabTitle('😀'.repeat(200), ['😀'.repeat(45)]).length <= 100);
+});
+
+test('content the owner already has in the shared file is never removed', async () => {
+  const f = await fixture({ ready: false }); f.archive().tabs.get(0).rows.set(1, ['ของฉัน']);
+  await f.send('initial'); await drain(f.env, { sheets: f.sheets });
+  assert.deepEqual(f.tab('Sheet1').rows.get(1), ['ของฉัน']); assert.equal(f.messages().size, 2);
+});
+
+test('pointing the bot at another file starts clean, and returning resumes the first', async () => {
+  const f = await fixture(); await f.send('a'); await drain(f.env, { sheets: f.sheets });
+  const other = f.google.newBook('another-spreadsheet-id-02');
+  const use = async (id) => { f.env.SPREADSHEET_ID = id; const s = new GoogleSheets(f.env); s.api = f.google.api; await drain(f.env, { sheets: s }); };
+  await f.send('b', 'message', 'ไฟล์ใหม่', Date.now(), 'g', 'm2'); await use(other.id);
+  assert.equal([...other.tabs.values()].find((t) => t.title === 'ทีมทดสอบ').rows.get(2)[1], 'ไฟล์ใหม่');
+  await f.send('c', 'message', 'กลับมา', Date.now(), 'g', 'm3'); await use(SHEET_ID);
+  assert.equal(f.messages().get(3)[1], 'กลับมา'); assert.equal(f.ledger().get(3)[0], 'c');
+});
+
+test('missing access pauses the whole batch and recovers after sharing', async () => {
+  const f = await fixture(); await f.send('a'); await f.send('b', 'messageEdited', 'แก้');
+  const api = f.sheets.api; let calls = 0;
+  f.sheets.api = async () => { calls++; const error = new Error('External API sheets.googleapis.com: HTTP 403'); error.status = 403; throw error; };
+  assert.equal((await drain(f.env, { sheets: f.sheets })).blocked, true); assert.equal(calls, 1);
+  f.sheets.api = api;
+  assert.equal((await f.retryNow()).processed, 2); assert.equal(f.messages().size, 3);
 });

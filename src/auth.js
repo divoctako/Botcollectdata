@@ -1,104 +1,97 @@
-import { base64url, utf8, signObject, readObject, encrypt, decrypt } from './crypto.js';
+import { base64url, hmacKey, readObject, signObject, unbase64, utf8 } from './crypto.js';
 import { externalJson, HttpError } from './http.js';
-import { setting, setSetting } from './store.js';
 
-export const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.file';
+const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const SESSION_SECONDS = 30 * 86400;
+const MIN_PASSWORD_LENGTH = 12;
+export const KEY_ERROR = 'กุญแจ Service Account ใช้ไม่ได้';
 const accessCache = new Map();
+
+// ---- Google: the bot writes as a service account, independent of the web page.
+function serviceAccount(env) {
+  try {
+    const { client_email: email, private_key: key } = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+    return typeof email === 'string' && typeof key === 'string' ? { email, key } : null;
+  } catch { return null; }
+}
+// Accept either the bare ID or the whole address copied from the browser.
+export function spreadsheetId(env) {
+  const value = env.SPREADSHEET_ID?.trim() || '';
+  const id = value.match(/\/spreadsheets\/d\/([\w-]+)/)?.[1] ?? value;
+  return /^[\w-]{20,}$/.test(id) ? id : null;
+}
 export function configuration(env) {
   return {
-    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.OWNER_EMAIL
-      && !env.OWNER_EMAIL.startsWith('replace-') && env.SESSION_SECRET?.length >= 32
-      && env.TOKEN_ENCRYPTION_SECRET?.length >= 32),
+    google: Boolean(serviceAccount(env) && spreadsheetId(env)),
     line: Boolean(env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_ACCESS_TOKEN),
+    web: Boolean(env.DASHBOARD_PASSWORD?.length >= MIN_PASSWORD_LENGTH && env.SESSION_SECRET?.length >= 32),
   };
 }
-function cookieValue(request, name) {
-  return request.headers.get('cookie')?.split(';').map((s) => s.trim()).find((s) => s.startsWith(`${name}=`))?.slice(name.length + 1);
-}
-function cookie(env, name, value, maxAge, path = '/') {
-  return `${name}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${env.APP_URL.startsWith('https://') ? '; Secure' : ''}`;
-}
-export async function ownerSession(request, env) {
-  const session = await readObject(cookieValue(request, 'archive_session'), env.SESSION_SECRET);
-  return session?.purpose === 'session' && session.email === env.OWNER_EMAIL?.toLowerCase() ? session : null;
-}
-export async function requireOwner(request, env) {
-  const session = await ownerSession(request, env);
-  if (!session) throw new HttpError(401, 'กรุณาเข้าสู่ระบบด้วยบัญชี Google เจ้าของ');
-  return session;
-}
-export async function startLogin(env) {
-  if (!configuration(env).google) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า Google OAuth และบัญชีเจ้าของ ดูคู่มือตั้งค่าระบบ');
-  const nonce = base64url(crypto.getRandomValues(new Uint8Array(24)));
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const state = await signObject({ purpose: 'oauth', nonce, verifier, exp: Date.now() + 600_000 }, env.SESSION_SECRET);
-  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  const challenge = base64url(await crypto.subtle.digest('SHA-256', utf8(verifier)));
-  url.search = new URLSearchParams({
-    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${env.APP_URL}/auth/callback`,
-    response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent',
-    state: nonce, code_challenge: challenge, code_challenge_method: 'S256',
-    login_hint: env.OWNER_EMAIL,
-  }).toString();
-  return new Response(null, { status: 302, headers: {
-    location: url.toString(), 'set-cookie': cookie(env, 'archive_oauth', state, 600, '/auth'),
-    'cache-control': 'no-store',
-  } });
-}
-export async function finishLogin(request, env) {
-  const url = new URL(request.url);
-  const state = await readObject(cookieValue(request, 'archive_oauth'), env.SESSION_SECRET);
-  if (!state || state.purpose !== 'oauth' || state.nonce !== url.searchParams.get('state')) {
-    throw new HttpError(403, 'การเข้าสู่ระบบหมดอายุหรือ state ไม่ตรง กรุณาเริ่มใหม่');
-  }
-  const code = url.searchParams.get('code');
-  if (!code) throw new HttpError(400, 'Google ไม่ได้ส่ง authorization code');
-  const tokens = await externalJson('https://oauth2.googleapis.com/token', {
+export async function googleToken(env) {
+  const account = serviceAccount(env);
+  if (!account) throw new Error(KEY_ERROR);
+  const cached = accessCache.get(account.key);
+  if (cached?.expires > Date.now()) return cached.token;
+  let assertion;
+  try {
+    const pem = account.key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+    const key = await crypto.subtle.importKey('pkcs8', unbase64(pem),
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    const now = Math.floor(Date.now() / 1000);
+    const encode = (value) => base64url(utf8(JSON.stringify(value)));
+    const payload = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
+      iss: account.email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 })}`;
+    assertion = `${payload}.${base64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, utf8(payload)))}`;
+  } catch { throw new Error(KEY_ERROR); }
+  const result = await externalJson(TOKEN_URL, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID,
-      client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: `${env.APP_URL}/auth/callback`,
-      grant_type: 'authorization_code', code_verifier: state.verifier }),
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
   });
-  const user = await externalJson('https://openidconnect.googleapis.com/v1/userinfo', {
-    headers: { authorization: `Bearer ${tokens.access_token}` },
-  });
-  if (user.email_verified !== true || user.email?.toLowerCase() !== env.OWNER_EMAIL.toLowerCase()) {
-    throw new HttpError(403, 'บัญชีนี้ไม่ได้รับอนุญาตให้เข้าระบบ');
+  accessCache.set(account.key, { token: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 });
+  return result.access_token;
+}
+
+// ---- Web page: one shared password, then a signed cookie.
+// Including the password in the signing key ends every session when it changes.
+const sessionKey = (env) => `${env.SESSION_SECRET}\n${env.DASHBOARD_PASSWORD}`;
+function cookie(env, value, maxAge) {
+  return `archive_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${env.APP_URL.startsWith('https://') ? '; Secure' : ''}`;
+}
+export async function hasSession(request, env) {
+  if (!configuration(env).web) return false;
+  const value = request.headers.get('cookie')?.split(';').map((s) => s.trim())
+    .find((s) => s.startsWith('archive_session='))?.slice('archive_session='.length);
+  return (await readObject(value, sessionKey(env)))?.purpose === 'session';
+}
+// Per-isolate only: a D1 counter would let strangers use up the write quota
+// that message ingestion depends on. The minimum length does the heavy lifting.
+const failures = new Map();
+const FAILURE_WINDOW = 15 * 60_000;
+const MAX_FAILURES = 10;
+export async function login(request, env) {
+  if (!configuration(env).web) throw new HttpError(503, 'ยังไม่ได้ตั้งรหัสผ่านหน้าเว็บ หรือรหัสสั้นกว่า 12 ตัวอักษร');
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const now = Date.now();
+  let record = failures.get(ip);
+  if (!record || record.until < now) record = { count: 0, until: now + FAILURE_WINDOW };
+  if (record.count >= MAX_FAILURES) throw new HttpError(429, 'ใส่รหัสผิดหลายครั้ง กรุณารอ 15 นาทีแล้วลองใหม่');
+  if (Number(request.headers.get('content-length') || 0) > 2000) throw new HttpError(413, 'ข้อมูลใหญ่เกินกำหนด');
+  let password;
+  try { ({ password } = await request.json()); } catch { /* handled below */ }
+  if (typeof password !== 'string') throw new HttpError(400, 'กรุณาใส่รหัสผ่าน');
+  // HMAC verification compares in constant time.
+  const key = await hmacKey(env.SESSION_SECRET);
+  const expected = await crypto.subtle.sign('HMAC', key, utf8(env.DASHBOARD_PASSWORD));
+  if (!await crypto.subtle.verify('HMAC', key, expected, utf8(password))) {
+    if (failures.size > 1000) failures.clear();
+    record.count++; failures.set(ip, record);
+    throw new HttpError(401, 'รหัสผ่านไม่ถูกต้อง');
   }
-  if (!tokens.scope?.split(' ').includes('https://www.googleapis.com/auth/drive.file')) {
-    throw new HttpError(403, 'ต้องอนุญาตสิทธิ์สร้างและจัดการไฟล์ของแอปเพื่อบันทึกข้อความ');
-  }
-  if (tokens.refresh_token) {
-    await setSetting(env, 'google_refresh_token', await encrypt(tokens.refresh_token, env.TOKEN_ENCRYPTION_SECRET));
-  } else if (!await setting(env, 'google_refresh_token')) {
-    throw new HttpError(400, 'ไม่ได้รับ refresh token กรุณายกเลิกสิทธิ์แอปใน Google แล้วเชื่อมต่อใหม่');
-  }
-  await setSetting(env, 'google_owner_email', user.email.toLowerCase());
-  accessCache.set(`${env.GOOGLE_CLIENT_ID}:${env.OWNER_EMAIL.toLowerCase()}`, { token: tokens.access_token, expires: Date.now() + (tokens.expires_in - 60) * 1000 });
-  const session = await signObject({ purpose: 'session', email: user.email.toLowerCase(), exp: Date.now() + 8 * 3600_000 }, env.SESSION_SECRET);
-  const headers = new Headers({ location: '/', 'cache-control': 'no-store' });
-  headers.append('set-cookie', cookie(env, 'archive_session', session, 8 * 3600));
-  headers.append('set-cookie', cookie(env, 'archive_oauth', '', 0, '/auth'));
-  return new Response(null, { status: 302, headers });
+  failures.delete(ip);
+  const session = await signObject({ purpose: 'session', exp: now + SESSION_SECONDS * 1000 }, sessionKey(env));
+  return new Response(null, { status: 204, headers: { 'set-cookie': cookie(env, session, SESSION_SECONDS), 'cache-control': 'no-store' } });
 }
 export function logout(env) {
-  return new Response(null, { status: 204, headers: { 'set-cookie': cookie(env, 'archive_session', '', 0), 'cache-control': 'no-store' } });
-}
-export async function googleToken(env) {
-  const cacheKey = `${env.GOOGLE_CLIENT_ID}:${env.OWNER_EMAIL?.toLowerCase()}`;
-  const cached = accessCache.get(cacheKey);
-  if (cached?.expires > Date.now()) return cached.token;
-  if (await setting(env, 'google_owner_email') !== env.OWNER_EMAIL?.toLowerCase()) {
-    throw new Error('บัญชีเจ้าของเปลี่ยน กรุณาเชื่อมต่อ Google ใหม่');
-  }
-  const stored = await setting(env, 'google_refresh_token');
-  if (!stored) throw new Error('ยังไม่ได้เชื่อมต่อ Google กรุณาเข้าสู่ระบบครั้งแรก');
-  const refresh = await decrypt(stored, env.TOKEN_ENCRYPTION_SECRET);
-  const result = await externalJson('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
-      refresh_token: refresh, grant_type: 'refresh_token' }),
-  });
-  accessCache.set(cacheKey, { token: result.access_token, expires: Date.now() + (result.expires_in - 60) * 1000 });
-  return result.access_token;
+  return new Response(null, { status: 204, headers: { 'set-cookie': cookie(env, '', 0), 'cache-control': 'no-store' } });
 }

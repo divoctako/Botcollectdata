@@ -1,5 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
+
+// Throwaway key generated per run; never a real credential.
+export const testKey = generateKeyPairSync('rsa', { modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+export const SHEET_ID = 'test-spreadsheet-id-0001';
 
 export function database({ initialize = true } = {}) {
   const db = new DatabaseSync(':memory:');
@@ -25,11 +31,12 @@ export function database({ initialize = true } = {}) {
   };
 }
 export const testEnv = () => ({
-  DB: database(), APP_URL: 'https://archive.example', OWNER_EMAIL: 'owner@example.com',
+  DB: database(), APP_URL: 'https://archive.example',
   SESSION_SECRET: 'test-session-secret-with-more-than-32-bytes',
-  TOKEN_ENCRYPTION_SECRET: 'test-encryption-secret-with-more-than-32-bytes',
+  DASHBOARD_PASSWORD: 'correct horse battery',
   LINE_CHANNEL_SECRET: 'line-secret', LINE_CHANNEL_ACCESS_TOKEN: 'not-real',
-  GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', CACHE_DAYS: '7', RETENTION_DAYS: '365',
+  SPREADSHEET_ID: SHEET_ID, CACHE_DAYS: '7',
+  GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'bot@example.iam.gserviceaccount.com', private_key: testKey.privateKey }),
   ASSETS: { fetch: async () => new Response('static', { headers: { 'content-type': 'text/html' } }) },
 });
 export const context = () => {

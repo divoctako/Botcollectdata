@@ -7,7 +7,7 @@
 ## ไฟล์ที่ใช้
 
 - `worker.js` ในโฟลเดอร์ release: โค้ดรวม frontend และ backend พร้อมสำหรับวางใน Cloudflare Edit code
-- `generate-secrets.html`: เปิดในเบราว์เซอร์จากเครื่องเพื่อสุ่มรหัสภายในสองค่า ไม่มีการส่งข้อมูลออก
+- `generate-secrets.html`: เปิดในเบราว์เซอร์จากเครื่องเพื่อสุ่ม SESSION_SECRET ไม่มีการส่งข้อมูลออก
 
 ใช้ไฟล์ `release/worker.js` เท่านั้นในการวางโค้ด ไฟล์ `src/worker.js` เป็น source ที่ยังมี imports และยังไม่ได้รวมหน้าเว็บ
 
@@ -50,16 +50,12 @@
 | Variable name | Value |
 | --- | --- |
 | APP_URL | URL จริงจากขั้นที่ 1 เช่น https://botcollectdata.your-subdomain.workers.dev |
-| OWNER_EMAIL | อีเมล Google ที่จะเป็นเจ้าของชีตและใช้ล็อกอิน |
-| ARCHIVE_NAMESPACE | line-chat-archive-dashboard-production |
-| RETENTION_DAYS | 365 |
+| SPREADSHEET_ID | URL ของไฟล์ Google Sheets ที่แชร์ให้ Service Account |
 | CACHE_DAYS | 7 |
 
 APP_URL ต้องเริ่มด้วย https:// ไม่มี path และไม่มี `/` ท้าย URL ไม่ใช้ localhost ตัวอย่าง your-subdomain ต้องแทนด้วย subdomain ของคุณจริง
 
 กด **Deploy / Save and deploy** เพื่อให้ตัวแปรมีผลกับ Worker จริง อย่าเพิ่มเป็น Build variables เพราะรุ่นนี้ไม่ได้ใช้ระบบ Build และโค้ดอ่านตัวแปรตอนทำงาน
-
-ห้ามใช้ ARCHIVE_NAMESPACE เดียวกันกับ Worker คนละชุดที่ใช้ D1 คนละฐาน เพราะทั้งสองชุดอาจพบไฟล์ Drive ชุดเดียวกันและเขียนชนกัน
 
 ## 4. ตั้ง Compatibility
 
@@ -72,37 +68,9 @@ flag นี้ทำให้ Worker เรียก API ภายในที�
 
 อ้างอิง: [Cloudflare Fetch](https://developers.cloudflare.com/workers/runtime-apis/fetch/)
 
-## 5. ตั้ง Google Cloud
+## 5. ตั้ง Google Service Account
 
-1. เปิด [Google Cloud Console](https://console.cloud.google.com/) ด้วยบัญชีที่จะเป็นเจ้าของชีต
-2. สร้างหรือเลือก project สำหรับ LINE Archive
-3. ไปที่ **APIs & Services → Library** ค้นหา **Google Sheets API** แล้วกด **Enable**
-4. ทำแบบเดียวกันกับ **Google Drive API**
-5. ไปที่ **Google Auth platform** กด **Get started** ถ้ายังไม่เคยตั้งค่า
-6. ตั้งชื่อแอป LINE Archive พร้อม support/contact email ที่คุณดูแล
-7. สำหรับ Gmail ส่วนตัว เลือก Audience เป็น **External** และเพิ่มบัญชีเดียวกับ OWNER_EMAIL ใน **Test users**
-8. ใน **Data Access → Add or remove scopes** เลือกสิทธิ์ต่อไปนี้แล้ว Save:
-
-| Scope |
-| --- |
-| openid |
-| https://www.googleapis.com/auth/userinfo.email |
-| https://www.googleapis.com/auth/userinfo.profile |
-| https://www.googleapis.com/auth/drive.file |
-
-จากนั้นสร้าง OAuth client:
-
-1. ไป **Google Auth platform → Clients → Create client**
-2. เลือก **Web application**
-3. ตั้งชื่อ เช่น LINE Archive Cloudflare
-4. ใน **Authorized redirect URIs** เพิ่ม URL Worker จริงตามด้วย `/auth/callback` เช่น `https://botcollectdata.your-subdomain.workers.dev/auth/callback`
-5. กด **Create** แล้วเก็บ **Client ID** และ **Client secret** สำหรับขั้นที่ 7
-
-ไม่ใช้ API key หรือ service-account JSON แทนสองค่านี้ ไม่ต้องเพิ่มพอร์ต demo 8788 และไม่ต้องสร้าง Google Sheets เอง
-
-ถ้า Google ขอให้ยอมรับเงื่อนไขหรือดำเนินการ verification ให้อ่านและดำเนินการด้วยบัญชีของคุณตามหน้าจอ ไม่มีการอนุญาตสิทธิ์ Google โดยการ deploy โค้ดเพียงอย่างเดียว
-
-อ้างอิง: [OAuth consent](https://developers.google.com/workspace/guides/configure-oauth-consent), [สร้าง OAuth client](https://developers.google.com/workspace/guides/create-credentials)
+ทำขั้นที่ 1–2 ใน [คู่มือ Service Account](../docs/setup-service-account.md)
 
 ## 6. ตั้ง LINE Official Account
 
@@ -119,24 +87,17 @@ Channel secret และ access token ต้องมาจาก channel เด
 
 ## 7. กรอก Secrets ผ่านหน้าเว็บ
 
-ในเครื่อง เปิดไฟล์ `release/generate-secrets.html` ด้วยเบราว์เซอร์ แล้วกด **สร้างรหัสสองค่า** คัดลอกค่าที่ได้ไปเก็บใน password manager ของคุณ ไม่ต้องใช้โปรแกรมออนไลน์สุ่มรหัสและไม่ต้องเปิด terminal
+เปิด `release/generate-secrets.html` ในเบราว์เซอร์เพื่อสุ่ม SESSION_SECRET แล้วไปที่ **Cloudflare Worker → Settings → Variables and Secrets → Add** เพิ่มชนิด **Secret** ห้าค่า:
 
-กลับมาที่ **Cloudflare Worker → Settings → Variables and Secrets → Add** เลือกชนิด **Secret** แล้วเพิ่มหกค่าต่อไปนี้:
-
-| Variable name | Value |
+| Secret | ค่า |
 | --- | --- |
 | LINE_CHANNEL_SECRET | Channel secret จาก LINE |
 | LINE_CHANNEL_ACCESS_TOKEN | Channel access token จาก LINE |
-| GOOGLE_CLIENT_ID | OAuth Client ID จาก Google |
-| GOOGLE_CLIENT_SECRET | Client secret จาก Google |
-| SESSION_SECRET | ค่า SESSION_SECRET ที่ไฟล์สร้างให้ |
-| TOKEN_ENCRYPTION_SECRET | ค่า TOKEN_ENCRYPTION_SECRET อีกค่าที่ไฟล์สร้างให้ |
+| GOOGLE_SERVICE_ACCOUNT_JSON | เนื้อหาทั้งหมดในไฟล์ JSON ของ Service Account |
+| DASHBOARD_PASSWORD | รหัสผ่านหน้าเว็บที่ตั้งเอง อย่างน้อย 12 ตัวอักษร |
+| SESSION_SECRET | ค่าที่สุ่มได้ |
 
-กด **Deploy** ให้ค่ามีผล รหัสภายในสองค่าต้องไม่ซ้ำกันและยาวอย่างน้อย 32 อักขระ ไฟล์สร้างรหัสให้ยาวเพียงพอแล้ว ไม่ต้องพิมพ์เครื่องหมายคำพูดครอบค่าที่วาง
-
-ไม่ใส่ secrets ลง worker.js ไม่ส่งลงแชท และไม่ต้องสร้าง GOOGLE_REFRESH_TOKEN เอง โปรแกรมจะรับหลังล็อกอินสำเร็จ
-
-อ้างอิง: [เพิ่ม Secret ผ่าน Dashboard](https://developers.cloudflare.com/workers/configuration/secrets/)
+กด Deploy ไม่ใส่ secrets ลง worker.js และไม่ส่งลงแชท
 
 ## 8. วางโค้ดรวมแล้ว Deploy
 
@@ -167,19 +128,9 @@ Channel secret และ access token ต้องมาจาก channel เด
 
 อ้างอิง: [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 
-## 10. ล็อกอินและอนุญาต Google
+## 10. เปิดหน้าเว็บ
 
-1. เปิด URL production ของ Worker
-2. กด **เข้าสู่ระบบด้วย Google**
-3. เลือกบัญชีที่ตรงกับ OWNER_EMAIL
-4. อนุญาตสิทธิ์ที่แอปขอ
-5. เมื่อกลับมาที่ dashboard ได้ ถือว่าการเชื่อม Google สำเร็จ
-
-แอปจะสร้างโฟลเดอร์ LINE Archive พร้อมไฟล์ LINE Archive หนึ่งไฟล์ใน Drive ของคุณเมื่อเริ่มมีการเตรียมกลุ่ม/ส่งข้อความ ไม่ต้องเปิดแชร์ไฟล์เป็นสาธารณะ
-
-ถ้า OAuth ยังเป็น External + Testing พร้อม Drive scope refresh token จะมีอายุ 7 วันตามข้อกำหนด Google อาจต้องกด **เชื่อมต่อ Google ใหม่** หลังหมดอายุ สำหรับใช้งานต่อเนื่องให้ดำเนินการด้าน publishing/verification ตามที่ Google กำหนด
-
-อ้างอิง: [อายุ refresh token](https://developers.google.com/identity/protocols/oauth2#expiration)
+เปิด URL ของ Worker ใส่รหัสผ่านที่ตั้งไว้ ต้องเห็นสถานะระบบ เวลาบันทึกล่าสุด และจำนวนรายการค้าง ตารางใน D1 จะสร้างเองเมื่อเปิดครั้งแรก
 
 ## 11. ตั้ง Webhook และทดสอบกลุ่มแรก
 
@@ -207,15 +158,12 @@ Channel secret และ access token ต้องมาจาก channel เด
 | ยังเป็น Hello World | Edit code: วาง release/worker.js แล้วกด Deploy ไม่ใช่เพียง Save |
 | ไม่พบ DB binding | Worker → Bindings เพิ่ม D1 ชื่อ DB และเลือกฐานให้ถูก |
 | ฐานมีตารางที่ไม่พร้อมใช้ | เลือก D1 ใหม่ที่ว่างสำหรับชุดนี้ อย่าลบข้อมูลเดิม |
-| ไม่เห็นปุ่มล็อกอิน | Variables and Secrets: ตรวจ OWNER_EMAIL และ Google/SESSION/TOKEN secrets ให้ครบและกด Deploy |
-| redirect_uri_mismatch | Google Auth platform → Clients: redirect URI ต้องตรง APP_URL + /auth/callback |
-| บัญชีเข้าไม่ได้ | ตรวจ Test users ของ Google และ OWNER_EMAIL ให้เป็นบัญชีเดียวกัน |
+| หน้าเว็บไม่มีช่องใส่รหัสผ่าน | ตรวจ DASHBOARD_PASSWORD (อย่างน้อย 12 ตัวอักษร) และ SESSION_SECRET แล้วกด Deploy |
 | LINE Verify ได้ 401 | ตั้ง Channel secret ของ channel นี้ใหม่ใน Worker Secrets |
 | เปิด webhook ด้วย browser แล้ว 404 | เป็นปกติของ GET ให้ใช้ Verify ของ LINE ซึ่งส่ง POST |
 | ไม่มีชื่อผู้ส่ง | LINE อาจไม่ส่งข้อมูลโปรไฟล์ หรือ token/profile API เรียกไม่ได้ ตรวจ Channel access token และสถานะ LINE |
-| รายการค้างไม่ลด | เปิดข้อผิดพลาดใน dashboard และดู Worker → Observability / Logs ตรวจ Cron, Google token, APP_URL และ compatibility flag |
-| Google ใช้ไม่ได้หลัง 7 วัน | เชื่อมต่อ Google ใหม่และตรวจสถานะ Testing/publishing |
-| ปุ่มลองส่งใหม่ได้ 403 เรื่อง origin | เปิด production URL ให้ตรง APP_URL และ Deploy ตัวแปรใหม่ |
+| รายการค้างไม่ลด | เปิดข้อผิดพลาดใน dashboard และดู Worker → Observability / Logs ตรวจ Cron, APP_URL และ compatibility flag |
+| คำขอไม่ได้มาจากหน้าเว็บนี้ | เปิด production URL ให้ตรง APP_URL และ Deploy ตัวแปรใหม่ |
 | ไม่เห็นหน้าเว็บหลังเปลี่ยน compatibility/settings | ตรวจว่าใช้โค้ดไฟล์รวมและ Deploy สำเร็จ เปิด URL production ใหม่ |
 | โควตาฟรีเต็ม | ดู Worker/D1 Usage ใน Dashboard และหยุดเพิ่มปริมาณ การกด retry ซ้ำไม่เพิ่มโควตา |
 

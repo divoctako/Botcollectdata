@@ -1,7 +1,8 @@
-import { ARCHIVE_KEY, acquireLease, releaseLease, run, setting, setSetting } from './store.js';
+import { configuration } from './auth.js';
+import { ARCHIVE_KEY, acquireLease, releaseLease, run, setSetting } from './store.js';
 
 export async function maintain(env) {
-  if (!await setting(env, 'google_refresh_token')) return;
+  if (!configuration(env).google) return;
   const lock = await acquireLease(env, 'sheets');
   if (!lock) return;
   try {
@@ -14,7 +15,7 @@ export async function maintain(env) {
       WHERE received_at_ms < ? AND NOT EXISTS (SELECT 1 FROM message_events e
         WHERE e.group_id=m.group_id AND e.message_id=m.message_id) LIMIT 100)`, cacheCutoff);
     await run(env, `DELETE FROM sheet_rows WHERE rowid IN (SELECT r.rowid FROM sheet_rows r
-      WHERE recorded_at_ms < ? AND month NOT LIKE 'group:%' AND month <> '${ARCHIVE_KEY}'
+      WHERE recorded_at_ms < ? AND month NOT LIKE 'group:%' AND month NOT LIKE '${ARCHIVE_KEY}%'
         AND (r.kind <> 'history' OR NOT EXISTS (SELECT 1 FROM message_events e
           WHERE e.webhook_event_id=r.reference_id AND e.sheets_synced_at_ms IS NULL))
         AND (r.kind <> 'messages' OR NOT EXISTS (SELECT 1 FROM message_events e

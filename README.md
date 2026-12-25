@@ -21,9 +21,11 @@ Source code อยู่บน GitHub แล้ว คู่มือหลั�
 | Deploy command | npm run deploy:github |
 | Build variable NODE_VERSION | 22 |
 
-ก่อนกด Deploy ต้องใส่ Database ID จริงใน wrangler.github.jsonc บน GitHub ส่วน APP_URL, OWNER_EMAIL และรหัสลับให้ตั้งเป็น runtime Variables/Secrets ใน Cloudflare ตาม [คู่มือหลัก](docs/deploy-github.md)
+ก่อนกด Deploy ต้องใส่ Database ID จริงใน wrangler.github.jsonc บน GitHub ส่วน APP_URL, SPREADSHEET_ID และรหัสลับให้ตั้งเป็น runtime Variables/Secrets ใน Cloudflare ตาม [คู่มือหลัก](docs/deploy-github.md)
 
 **ข้อจำกัดที่ยังไม่ผ่านเป้าหมาย:** แบบ D1 ปัจจุบันมีการเขียนหลายแถวต่อข้อความ รวมการกันซ้ำ พิกัดแถว การยืนยันส่ง และการล้าง cache จึงคาดว่าจะเกิน D1 Free ที่ 100,000 แถวเขียน/วันเมื่อใช้งาน 10,000 ข้อความ/วันต่อเนื่อง แม้ Workers จะยังรับจำนวนคำขอได้ โปรแกรมไม่อัปเกรดแผนหรือคิดเงินอัตโนมัติ แต่เมื่อโควตาหมดอาจรับข้อความไม่ได้ ต้องปรับเส้นทางจัดเก็บเพื่อลดการเขียนหรือทบทวนเพดานปริมาณก่อนใช้งานตามเป้าเต็มรูปแบบ
+
+บอตเขียนชีตด้วย Google Service Account และหน้าเว็บใช้รหัสผ่าน วิธีตั้งค่าหรือย้ายจากระบบล็อกอิน Google เดิมอยู่ใน [คู่มือ Service Account](docs/setup-service-account.md)
 
 ## สิ่งที่ทำได้
 
@@ -32,13 +34,13 @@ Source code อยู่บน GitHub แล้ว คู่มือหลั�
 - เก็บรหัสกลุ่ม/ข้อความ/ผู้ส่ง ชื่อผู้ส่ง วันเวลาไทย เนื้อหา และข้อความที่ตอบกลับเมื่อ LINE ส่งมาให้
 - Google Sheets ไฟล์เดียวชื่อ `LINE Archive` แยกหนึ่งแท็บต่อกลุ่ม เก็บต่อเนื่องข้ามเดือน แต่ละแท็บมี 3 คอลัมน์ คือ คนส่ง, ข้อความที่ส่ง และเวลาไทย
 - ข้อความที่แก้ไขและมีเนื้อหาใหม่เพิ่มเป็นอีกแถว เหตุการณ์ยกเลิกส่งไม่มีข้อความใหม่จึงไม่เพิ่มแถว
-- ไฟล์อยู่ในโฟลเดอร์ `LINE Archive` ใน My Drive ของบัญชีที่เชื่อม ไฟล์รายกลุ่มและรายเดือนเดิมไม่ถูกย้ายหรือลบ เปิดดูได้จากหน้าเว็บ
+- เจ้าของสร้างไฟล์และแชร์ให้ Service Account เป็น Editor ระบุไฟล์ด้วย SPREADSHEET_ID ไฟล์เดิมใน Drive ไม่ถูกย้ายหรือลบ
 - ทุกกลุ่มใช้เพดานจำนวนเซลล์และจำนวนแท็บของไฟล์เดียวกัน ระบบยังไม่ขึ้นไฟล์ใหม่ให้อัตโนมัติเมื่อเต็ม
-- สร้างแท็บเมื่อบันทึกข้อความแรกของกลุ่ม หลังเชื่อมต่อ Google สำเร็จ การเตรียมไฟล์ครั้งแรกอาจทยอยต่อหลายรอบเพื่อรักษาโควตา
+- สร้างแท็บเมื่อบันทึกข้อความแรกของกลุ่ม หลังตั้งค่า Service Account การเตรียมไฟล์ครั้งแรกอาจทยอยต่อหลายรอบเพื่อรักษาโควตา
 - บันทึก D1 ก่อนตอบรับ webhook แล้วเริ่มส่งชีตทันทีในคำขอเบื้องหลังแยก invocation ไม่รอรอบรายวัน
 - จองแถวตามรหัสเหตุการณ์ก่อนเขียน แล้วรวมรายการที่ลงไฟล์เดียวกันไว้ในคำขอเดียว เมื่อคำตอบ Google หาย ระบบตรวจแถวที่จองไว้ก่อนลองส่งอีกครั้ง
-- หน้าเว็บล็อกอินด้วย Google เฉพาะ OWNER_EMAIL แสดงกลุ่ม รายการค้าง ข้อผิดพลาด และลิงก์ชีต
-- ปุ่มรีเฟรชสถานะและปุ่มลองส่งรายการค้าง Cron ทุกนาทีสำหรับงานกู้คืน/ดูแลข้อมูล ไม่มีรอบส่งข้อความเวลา 08:00 น.
+- หน้าเว็บใช้รหัสผ่าน (จำไว้ 30 วันต่อเบราว์เซอร์) แสดงเฉพาะสถานะระบบ เวลาบันทึกล่าสุด และจำนวนรายการค้าง ไม่แสดงชื่อกลุ่มหรือลิงก์ชีต
+- รายการค้างส่งใหม่อัตโนมัติ มี Cron ทุกนาทีสำหรับงานกู้คืน/ดูแลข้อมูล ไม่มีรอบส่งข้อความเวลา 08:00 น.
 - ล้าง cache ที่ส่งสำเร็จเกิน 7 วันแบบทยอย ข้อมูลยังไม่สำเร็จและพิกัดที่ใช้กู้คืนจะไม่ถูกลบทิ้ง
 - เจ้าของลบแถวในแท็บข้อความได้เอง ระบบไม่ลบข้อมูลหรือไฟล์ใน Google Sheets อัตโนมัติ เก็บแท็บระบบที่ซ่อนไว้เพื่อป้องกันการส่งซ้ำ
 
@@ -62,7 +64,7 @@ npm run db:local
 npm run dev
 ```
 
-เปิด http://localhost:8787 เพื่อให้ตรงกับ APP_URL และ OAuth redirect URI กรอก secrets ใน `.dev.vars` เฉพาะเครื่อง ห้าม commit ไฟล์นี้และห้ามส่งรหัสลับลงแชท
+เปิด http://localhost:8787 เพื่อให้ตรงกับ APP_URL กรอก secrets ใน `.dev.vars` เฉพาะเครื่อง ห้าม commit ไฟล์นี้และห้ามส่งรหัสลับลงแชท
 
 หาก sandbox ของเครื่องไม่ให้ Wrangler เขียน config/log ในโปรไฟล์ผู้ใช้ สามารถเปลี่ยนตำแหน่งเฉพาะ shell นี้ก่อนรันคำสั่งได้:
 
@@ -145,11 +147,7 @@ notepad .\wrangler.jsonc
 }]
 ```
 
-ใน vars เปลี่ยน OWNER_EMAIL เป็นอีเมล Google เจ้าของที่จะใช้ล็อกอิน เช่น:
-
-```jsonc
-"OWNER_EMAIL": "yourname@gmail.com"
-```
+ใน vars ใส่ SPREADSHEET_ID เป็น URL ของไฟล์ชีตที่แชร์ให้ Service Account
 
 อย่าลบ main, assets, compatibility_flags หรือ triggers ที่มีอยู่ จากนั้นสร้างตารางบนฐานข้อมูลจริง:
 
@@ -183,15 +181,12 @@ https://botcollectdata.your-subdomain.workers.dev
 ```jsonc
 "vars": {
   "APP_URL": "https://botcollectdata.your-subdomain.workers.dev",
-  "OWNER_EMAIL": "yourname@gmail.com",
-  "ARCHIVE_NAMESPACE": "line-chat-archive-production",
+  "SPREADSHEET_ID": "URL-หรือรหัสไฟล์ชีต",
   "CACHE_DAYS": "7"
 }
 ```
 
-APP_URL ต้องเป็น HTTPS, ไม่มี path และไม่มี `/` ท้าย URL หากคง localhost ไว้ การล็อกอิน ปุ่มลองส่งใหม่ และงาน Cron ที่เรียก API ภายในจะทำงานผิดปลายทาง
-
-ARCHIVE_NAMESPACE ใช้แยกไฟล์ Drive ของระบบจริงกับระบบทดสอบ ตัวอย่าง .dev.vars ใช้ local-development อย่าใช้ namespace เดียวกันกับคนละ D1 หรือคนละโปรเจกต์ และอย่าเปลี่ยนค่า production ไปมาเมื่อเริ่มมีข้อมูลแล้ว
+APP_URL ต้องเป็น HTTPS, ไม่มี path และไม่มี `/` ท้าย URL หากคง localhost ไว้ การใส่รหัสผ่านและงาน Cron ที่เรียก API ภายในจะทำงานผิดปลายทาง
 
 บันทึกไฟล์แล้ว deploy ค่าใหม่:
 
@@ -199,42 +194,9 @@ ARCHIVE_NAMESPACE ใช้แยกไฟล์ Drive ของระบบจ�
 npm run deploy
 ```
 
-### ขั้นที่ 6 — สร้าง Google Cloud project และ OAuth
+### ขั้นที่ 6 — สร้าง Service Account และแชร์ไฟล์ชีต
 
-เปิด [Google Cloud Console](https://console.cloud.google.com/) ด้วยบัญชีเจ้าของชีต
-
-1. สร้างหรือเลือก project สำหรับ LINE Archive จดชื่อ project ไว้เพื่อให้ตั้งค่า API และ OAuth อยู่ project เดียวกัน
-2. ไปที่ APIs & Services → Library ค้นหา **Google Sheets API** แล้วกด Enable
-3. ค้นหา **Google Drive API** แล้วกด Enable เช่นกัน
-4. ไปที่ **Google Auth platform** หากยังไม่เคยตั้งค่าให้กด Get started
-5. ตั้งชื่อแอป LINE Archive, support email และ contact email เป็นบัญชีที่คุณดูแล เลือก Audience เป็น External สำหรับบัญชี Gmail ส่วนตัว อ่านและยอมรับเงื่อนไขที่ Google แสดงด้วยตัวเอง
-6. ใน Audience → Test users เพิ่มอีเมลเดียวกับ OWNER_EMAIL แล้ว Save ระหว่างทดสอบให้ใช้บัญชีนี้เท่านั้น
-7. ใน Data Access → Add or remove scopes เลือกสิทธิ์ด้านล่างที่ตรงกับโค้ด แล้วบันทึก
-
-```text
-openid
-https://www.googleapis.com/auth/userinfo.email
-https://www.googleapis.com/auth/userinfo.profile
-https://www.googleapis.com/auth/drive.file
-```
-
-ตัวโค้ดส่ง scope แบบ `openid email profile` ซึ่งสอดคล้องกับสิทธิ์ระบุตัวตนข้างต้น ส่วน drive.file ให้แอปจัดการไฟล์ที่แอปสร้างหรือได้รับสิทธิ์ ไม่ต้องเปิด Google Drive ทั้งบัญชี และไม่ต้องแชร์ชีตเป็นสาธารณะ
-
-จากนั้นสร้าง OAuth client:
-
-1. ไปที่ Google Auth platform → Clients → Create client
-2. เลือก Application type เป็น **Web application** ตั้งชื่อ เช่น LINE Archive Cloudflare
-3. ใน **Authorized redirect URIs** เพิ่ม URL จริงของคุณต่อท้ายด้วย `/auth/callback`:
-
-```text
-https://botcollectdata.your-subdomain.workers.dev/auth/callback
-```
-
-4. หากต้องทดสอบ Worker ในเครื่องด้วย ให้เพิ่ม `http://localhost:8787/auth/callback` เป็นอีกหนึ่งรายการ หน้า demo พอร์ต 8788 ไม่ได้ใช้ OAuth จึงไม่ต้องเพิ่ม
-5. โค้ดนี้แลก token ฝั่ง server ไม่ต้องตั้ง Authorized JavaScript origins เพื่อให้ flow นี้ทำงาน การตั้ง origins อย่างเดียวใช้แทน redirect URI ไม่ได้
-6. กด Create เก็บ **Client ID** และ **Client secret** อย่างปลอดภัย เพื่อนำไปตั้ง GOOGLE_CLIENT_ID และ GOOGLE_CLIENT_SECRET ในขั้นที่ 8 ไม่ใช้ API key หรือ service-account JSON แทนสองค่านี้
-
-**เรื่อง token อายุ 7 วัน:** Google OAuth ที่เป็น External และยังมี publishing status = Testing พร้อม Drive scope จะได้ refresh token อายุ 7 วัน หากต้องการรันทดสอบต่อให้เชื่อมต่อ Google ใหม่เมื่อหมดอายุ หากต้องการใช้งานต่อเนื่องให้ตรวจและดำเนินการด้าน publishing/verification ตามที่ Google กำหนดก่อน ไม่ถือว่าการ deploy Worker ทำให้ผ่าน verification หรือทำให้ token ไม่มีวันหมดอายุ
+ทำขั้นที่ 1–2 ใน [คู่มือ Service Account](docs/setup-service-account.md)
 
 ### ขั้นที่ 7 — เตรียม LINE Official Account
 
@@ -252,16 +214,15 @@ https://botcollectdata.your-subdomain.workers.dev/auth/callback
 
 ### ขั้นที่ 8 — สร้างรหัสภายในและอัปโหลด secrets
 
-ค่าที่ต้องตั้งมีหกค่า:
+ค่าที่ต้องตั้งมีห้าค่า:
 
 | Secret | นำมาจากไหน |
 | --- | --- |
 | LINE_CHANNEL_SECRET | LINE Developers → Basic settings |
 | LINE_CHANNEL_ACCESS_TOKEN | token ของ Messaging API channel |
-| GOOGLE_CLIENT_ID | Google Auth platform → Clients |
-| GOOGLE_CLIENT_SECRET | OAuth client เดียวกับ Client ID |
+| GOOGLE_SERVICE_ACCOUNT_JSON | เนื้อหาทั้งหมดในไฟล์ JSON ของ Service Account |
+| DASHBOARD_PASSWORD | รหัสผ่านหน้าเว็บที่ตั้งเอง อย่างน้อย 12 ตัวอักษร |
 | SESSION_SECRET | ค่าสุ่มสำหรับเซ็น session และคำสั่งภายใน |
-| TOKEN_ENCRYPTION_SECRET | ค่าสุ่มอีกค่าหนึ่งสำหรับเข้ารหัส refresh token |
 
 สร้าง SESSION_SECRET บนเครื่องของคุณด้วยคำสั่งนี้ แล้วเก็บผลลัพธ์ไว้ใน password manager:
 
@@ -269,25 +230,29 @@ https://botcollectdata.your-subdomain.workers.dev/auth/callback
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
-รันอีกครั้งเพื่อสร้าง TOKEN_ENCRYPTION_SECRET ให้เป็นคนละค่า ผลลัพธ์แต่ละครั้งเป็นรหัสลับจริง ไม่ใช่ตัวอย่างสำหรับโพสต์ลงแชท
+ผลลัพธ์เป็นรหัสลับจริง ไม่ใช่ตัวอย่างสำหรับโพสต์ลงแชท
 
 จากโฟลเดอร์โปรเจกต์ รันทีละคำสั่ง Wrangler จะถามค่าที่จะใส่:
 
 ```powershell
 npx wrangler secret put LINE_CHANNEL_SECRET
 npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
-npx wrangler secret put GOOGLE_CLIENT_ID
-npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put DASHBOARD_PASSWORD
 npx wrangler secret put SESSION_SECRET
-npx wrangler secret put TOKEN_ENCRYPTION_SECRET
 npx wrangler secret list
 ```
 
-ตรวจว่ารายชื่อครบทั้งหก ไม่มีช่องว่างหรือเครื่องหมายคำพูดติดหน้าหลังค่าที่วาง คำสั่ง secret put เปลี่ยนเวอร์ชันและ deploy secret ทันที ส่วน secret list แสดงรายชื่อ ไม่แสดงค่ารหัสลับ
+กุญแจ JSON มีหลายบรรทัด ให้ส่งจากไฟล์แทนการวาง โดยเปลี่ยนเส้นทางให้ตรงกับไฟล์ที่ดาวน์โหลด:
 
-**.dev.vars ใช้เฉพาะเครื่อง:** ถึงแม้กรอกครบแล้ว ไฟล์นี้ก็ไม่ได้ถูกอัปโหลดเป็น Worker secrets อัตโนมัติ อย่ากรอก secrets ลง vars ใน wrangler.jsonc และไม่ต้องตั้ง GOOGLE_REFRESH_TOKEN เอง โค้ดจะรับและเข้ารหัส token หลังคุณล็อกอินสำเร็จ
+```powershell
+Get-Content -Raw .\service-account.json | npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON
+```
 
-### ขั้นที่ 9 — Deploy ชุดสุดท้ายและเชื่อม Google
+ตรวจว่ารายชื่อครบทั้งห้า ไม่มีช่องว่างหรือเครื่องหมายคำพูดติดหน้าหลังค่าที่วาง คำสั่ง secret put เปลี่ยนเวอร์ชันและ deploy secret ทันที ส่วน secret list แสดงรายชื่อ ไม่แสดงค่ารหัสลับ
+
+**.dev.vars ใช้เฉพาะเครื่อง:** ถึงแม้กรอกครบแล้ว ไฟล์นี้ก็ไม่ได้ถูกอัปโหลดเป็น Worker secrets อัตโนมัติ อย่ากรอก secrets ลง vars ใน wrangler.jsonc
+
+### ขั้นที่ 9 — Deploy ชุดสุดท้ายและเปิดหน้าเว็บ
 
 ```powershell
 npm test
@@ -295,11 +260,7 @@ npm run build
 npm run deploy
 ```
 
-เปิด URL Worker จริง กด **เข้าสู่ระบบด้วย Google** เลือกบัญชีเดียวกับ OWNER_EMAIL อนุญาตสิทธิ์ไฟล์ที่แอปขอ เมื่อสำเร็จควรกลับมาที่ dashboard ได้
-
-ระบบสร้างไฟล์ LINE Archive หนึ่งไฟล์เมื่อบันทึกข้อความแรก แล้วเพิ่มแท็บให้แต่ละกลุ่ม
-
-หาก Google ปฏิเสธบัญชีหรือขอข้อมูล publishing/verification ให้แก้ที่ project ของคุณตามข้อความที่แสดงก่อน ไม่ใช้การปิดระบบยืนยันตัวตนของแอปเพื่อแก้ปัญหา
+เปิด URL Worker จริง ใส่รหัสผ่านที่ตั้งไว้ ต้องเห็นหน้าสถานะ ระบบเพิ่มแท็บในไฟล์ชีตเมื่อบันทึกข้อความแรกของแต่ละกลุ่ม
 
 ### ขั้นที่ 10 — ตั้ง LINE webhook และเชิญบอตเข้ากลุ่มทดสอบ
 
@@ -315,9 +276,9 @@ https://botcollectdata.your-subdomain.workers.dev/webhooks/line
 
 ส่งข้อความตัวอักษรใหม่ เช่น `ทดสอบเก็บข้อมูล 001` แล้วตรวจ:
 
-1. frontend แสดงกลุ่มและรหัสกลุ่ม
+1. หน้าเว็บแสดงสถานะปกติ
 2. รายการค้างลดลงหลังส่งลงชีตสำเร็จ การเตรียมไฟล์ครั้งแรกอาจใช้หลายรอบเล็ก
-3. Google Drive มีไฟล์ LINE Archive ในโฟลเดอร์ LINE Archive
+3. ไฟล์ชีตมีแท็บของกลุ่ม
 4. แท็บของกลุ่มมี คนส่ง, ข้อความที่ส่ง และเวลาไทย
 5. ส่งข้อความจากกลุ่มเดิม แล้วตรวจว่ารายการใหม่เพิ่มในแท็บเดิม
 6. เมื่อ LINE ส่งเนื้อหาที่แก้เข้าระบบ ให้ตรวจว่าข้อความใหม่เพิ่มเป็นอีกแถว
@@ -345,19 +306,14 @@ npx wrangler tail botcollectdata
 
 | อาการ | จุดตรวจและวิธีแก้ |
 | --- | --- |
-| Google ขึ้น redirect_uri_mismatch | APP_URL และ Authorized redirect URI ต้องเป็น URL Worker จริงเดียวกัน ต่อด้วย /auth/callback; ตรวจ http/https และ / ท้าย URL |
-| Google ไม่ให้บัญชีทดสอบเข้า | เพิ่มอีเมลเป็น Test user ใน project ที่ออก Client ID และเลือกอีเมลเดียวกับ OWNER_EMAIL |
-| แอปแจ้งบัญชีไม่ได้รับอนุญาต | OWNER_EMAIL ไม่ตรงกับ Google ที่เลือก แก้ config แล้ว deploy ใหม่ หรือเข้าสู่ระบบด้วยบัญชีเจ้าของ |
-| ไม่เห็นปุ่มล็อกอิน | ตรวจ Google secrets, OWNER_EMAIL, SESSION_SECRET และ TOKEN_ENCRYPTION_SECRET ซึ่งสองค่าหลังต้องยาวอย่างน้อย 32 อักขระ |
+| หน้าเว็บไม่มีช่องใส่รหัสผ่านหรือแจ้งปัญหา Google | ดูตารางท้าย [คู่มือ Service Account](docs/setup-service-account.md) |
 | เกิด no such table | ยังไม่ได้ npm run db:remote หรือ binding DB ชี้คนละฐาน; db:local ไม่แก้ฐานออนไลน์ |
 | LINE Verify ได้ 401 | Channel secret ไม่ตรงกับ channel ที่ส่ง webhook; ตั้ง LINE_CHANNEL_SECRET ใหม่ |
 | เปิด webhook ใน browser แล้ว 404 | เป็น GET แต่ endpoint รับ POST ให้ทดสอบด้วยปุ่ม Verify ของ LINE แทน |
 | webhook ได้ 302 หรือหน้า Cloudflare login | มี Access/login gate ครอบ endpoint ทำให้ LINE เรียกไม่ได้; endpoint webhook และ internal drain ต้องเข้าถึงตามการตรวจลายเซ็นของโค้ด ไม่ใช้หน้า login ครอบทั้งหมด |
-| webhook Success แต่ไม่เห็นข้อความ | เปิด Use webhook, เชื่อม Google, เชิญบอตเข้ากลุ่มและส่งตัวอักษรใหม่ ตรวจว่าไม่ใช่แชทส่วนตัว/รูปภาพ |
+| webhook Success แต่ไม่เห็นข้อความ | เปิด Use webhook, ตั้ง Service Account, เชิญบอตเข้ากลุ่มและส่งตัวอักษรใหม่ ตรวจว่าไม่ใช่แชทส่วนตัว/รูปภาพ |
 | ไม่สามารถเชิญ OA เข้ากลุ่ม | เปิด Allow bot to join group chats และตรวจว่ากลุ่มไม่มี OA อื่นอยู่ |
-| ค้างที่ Google API 403 | ตรวจเปิด Drive/Sheets API, สิทธิ์ drive.file และบัญชีเจ้าของ; อ่านสถานะใน Google Cloud ประกอบก่อนเชื่อมใหม่ |
-| เคยใช้ได้แล้ว Google token ใช้ไม่ได้ | Testing refresh token อาจหมดอายุ 7 วัน หรือสิทธิ์ถูกถอน กดเชื่อมต่อ Google ใหม่บน frontend |
-| ปุ่มลองส่งขึ้นคำขอไม่ได้มาจากเว็บนี้ | URL ที่เปิดไม่ตรง origin ของ APP_URL หรือยังไม่ได้ deploy ค่า APP_URL ใหม่ |
+| คำขอไม่ได้มาจากหน้าเว็บนี้ | URL ที่เปิดไม่ตรงกับ APP_URL หรือยังไม่ได้ deploy ค่าใหม่ |
 | งานเบื้องหลังไม่เดิน | ตรวจ APP_URL, secrets, Cron และ log scheduled_job_failed/sync_dispatch_failed รวมถึงโควตา Workers/D1 |
 | D1 quota exceeded หรือ Worker resource limit | หยุดเพิ่มปริมาณและตรวจ usage ข้อจำกัดปริมาณฟรีของรุ่นนี้ยังไม่ได้แก้ การกด retry รัวไม่ช่วยเพิ่มโควตา |
 
@@ -378,7 +334,7 @@ npm run db:remote
 npm run deploy
 ```
 
-ไฟล์ backup มีข้อมูลแชทและค่า refresh token ที่เข้ารหัส ไม่แชร์หรือ commit ไฟล์นี้ ย้ายไปที่เก็บสำรองส่วนตัวที่ปลอดภัย ไม่ต้องสร้าง D1 หรือออก secrets ใหม่ทุกครั้ง และอย่าเปลี่ยน TOKEN_ENCRYPTION_SECRET โดยไม่มีแผนเชื่อม Google ใหม่
+ไฟล์ backup มีข้อมูลแชท ไม่แชร์หรือ commit ไฟล์นี้ ย้ายไปที่เก็บสำรองส่วนตัวที่ปลอดภัย ไม่ต้องสร้าง D1 หรือออก secrets ใหม่ทุกครั้ง
 
 คู่มือนี้เป็นขั้นตอนให้ดำเนินการ ยังไม่ได้รันคำสั่งสร้างฐานจริง อัปโหลด secrets หรือ deploy แทนคุณในการเขียนคู่มือครั้งนี้
 
@@ -394,22 +350,22 @@ npm run build
 - Node tests ใช้ SQLite จริงในหน่วยความจำและจำลองเฉพาะ Google/LINE HTTP สำหรับกรณีเครือข่ายล้มเหลว
 - Python tests ตรวจ schema หลัก (ต้องมี Python 3)
 - build เป็น Wrangler dry-run ไม่มีการเผยแพร่
-- การทดสอบในเครื่องยังไม่ใช่การยืนยัน Google OAuth consent จริง เครือข่าย LINE จริง CPU บน edge หรือโควตาใช้งานเต็มวัน
+- การทดสอบในเครื่องยังไม่ใช่การยืนยันสิทธิ์ Service Account จริง เครือข่าย LINE จริง CPU บน edge หรือโควตาใช้งานเต็มวัน
 
 ## ดูแลระบบ
 
-- `/api/status`: สถานะและลิงก์ชีต เฉพาะเจ้าของ; ผู้ไม่ล็อกอินได้เพียงสถานะว่าตั้งค่าแล้วหรือไม่
-- `/api/retry`: POST จาก frontend ของเจ้าของเท่านั้น เริ่มลองส่งข้อมูลค้างใหม่
+- `/api/status`: สถานะระบบ แสดงเมื่อใส่รหัสผ่านแล้วเท่านั้น
+- `/auth/login`, `/auth/logout`: ใส่รหัสผ่านและออกจากระบบ
 - `/api/internal/drain`: งานย่อยที่ตรวจลายเซ็นภายใน ไม่ต้องเรียกเอง
 - Cron ทุกนาทีส่งรายการค้างทีละชุด และล้างข้อมูลชั่วคราวใน D1
 - ลบหรือย้ายแถวในแท็บข้อความได้เอง ห้ามลบแท็บ `_archive_events` ที่ซ่อนไว้ เพราะทุกกลุ่มใช้ร่วมกันเพื่อกันรายการซ้ำ เปลี่ยนชื่อแท็บกลุ่มได้ ถ้าลบแท็บกลุ่ม ระบบจะสร้างแท็บใหม่เมื่อมีข้อความเข้า แต่ข้อมูลเดิมในแท็บจะไม่กลับมา
 - รอบดูแลอัตโนมัติล้างเฉพาะข้อมูลชั่วคราวใน D1 และเก็บคิวที่ยังไม่เสร็จไว้ การลบแถวหรือไฟล์ Google Sheets ทำโดยเจ้าของ
-- เก็บสำรอง D1 และ secrets ก่อนเปลี่ยนบัญชี/โปรเจกต์ การเปลี่ยน TOKEN_ENCRYPTION_SECRET ต้องเชื่อม Google ใหม่
+- เปลี่ยน SPREADSHEET_ID เพื่อเริ่มไฟล์ใหม่ได้ โดยแชร์ไฟล์ใหม่ให้ Service Account ก่อน ไฟล์เดิมยังอยู่ครบ
 - เนื้อหาที่เข้าข่ายสูตรจะเขียนเป็น `stringValue` ไม่ให้ Google Sheets ประมวลผลเป็นสูตร
 
 ## วิเคราะห์ด้วย AI ผ่านแชท
 
-เปิดแท็บของกลุ่มจากหน้า LINE Archive แล้วอ่านแถวตามช่วงเวลาที่ต้องการ
+เปิดแท็บของกลุ่มในไฟล์ LINE Archive แล้วอ่านแถวตามช่วงเวลาที่ต้องการ
 
 ยังไม่มี AI API หรือการวิเคราะห์อัตโนมัติในบอต คุณนำไฟล์ที่สร้างแล้วมาให้อ่านผ่านเครื่องมือ Google Drive/Sheets ในแชทได้ตามสิทธิ์บัญชี
 
@@ -419,4 +375,4 @@ npm run build
 - [ข้อกำหนด](docs/requirements.md)
 - [โครงสร้างข้อมูล](docs/data-model.md)
 
-แหล่งอ้างอิง: [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration), [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [LINE webhook signature](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/)
+แหล่งอ้างอิง: [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Google service account](https://developers.google.com/identity/protocols/oauth2/service-account), [LINE webhook signature](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/)

@@ -1,8 +1,9 @@
+import { configuration } from './auth.js';
 import { GoogleSheets } from './sheets.js';
-import { acquireLease, releaseLease, rows, setting, stmt } from './store.js';
+import { acquireLease, releaseLease, rows, stmt } from './store.js';
 
 export async function drain(env, options = {}) {
-  if (!await setting(env, 'google_refresh_token')) return { processed: 0, waitingForGoogle: true };
+  if (!configuration(env).google) return { processed: 0, waitingForGoogle: true };
   const token = await acquireLease(env, 'sheets');
   if (!token) return { processed: 0, busy: true };
   const deadline = Date.now() + 22_000;
@@ -14,12 +15,13 @@ export async function drain(env, options = {}) {
     let attempted = 0;
     let blocked = false;
     const pendingByBook = new Map();
-    const serviceBlocked = (error) => [401, 429].includes(error.status);
+    // One shared file: missing access or a missing file affects every event.
+    const serviceBlocked = (error) => [401, 403, 404, 429].includes(error.status);
     const retry = async (items, error) => {
       const now = Date.now();
       await env.DB.batch(items.map((event) => {
         const attempts = event.attempts + 1;
-        const delay = Math.min(3600_000, 15_000 * 2 ** Math.min(attempts, 8));
+        const delay = Math.min(600_000, 15_000 * 2 ** Math.min(attempts, 8));
         return stmt(env, `UPDATE message_events SET attempts=?,last_error=?,next_attempt_at_ms=?
           WHERE webhook_event_id=?`, attempts, error.message.slice(0, 240), now + delay, event.webhook_event_id);
       }));

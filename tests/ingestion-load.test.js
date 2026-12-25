@@ -6,7 +6,7 @@ import { testEnv, context } from './helpers.js';
 import { one } from '../src/store.js';
 
 test('ingestion smoke: 10,000 synthetic texts across 50 groups, not an edge/quota capacity guarantee', async () => {
-  const env = testEnv();
+  const env = testEnv(); delete env.GOOGLE_SERVICE_ACCOUNT_JSON; // no background sync
   try {
     const key = await hmacKey(env.LINE_CHANNEL_SECRET);
     for (let batch = 0; batch < 100; batch++) {

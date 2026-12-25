@@ -18,8 +18,7 @@
   }],
   "vars": {
     "APP_URL": "http://localhost:8787",
-    "OWNER_EMAIL": "replace-with-your-email@gmail.com",
-    "ARCHIVE_NAMESPACE": "line-chat-archive-production",
+    "SPREADSHEET_ID": "",
     "CACHE_DAYS": "7"
   },
   "triggers": { "crons": ["* * * * *"] },

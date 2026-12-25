@@ -1,10 +1,11 @@
 # Copy to .dev.vars for local use. Never commit actual values.
-ARCHIVE_NAMESPACE=local-development
 LINE_CHANNEL_SECRET=
 LINE_CHANNEL_ACCESS_TOKEN=
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
+# The whole service-account JSON key on one line, in single quotes.
+GOOGLE_SERVICE_ACCOUNT_JSON=
+# Spreadsheet ID or its full address. Share the file with the service account as Editor.
+SPREADSHEET_ID=
+# Password for the status page, at least 12 characters.
+DASHBOARD_PASSWORD=
 # Generate at least 32 random bytes, e.g. openssl rand -base64 32.
 SESSION_SECRET=
-# Generate a different 32-byte secret for encryption of Google refresh tokens.
-TOKEN_ENCRYPTION_SECRET=

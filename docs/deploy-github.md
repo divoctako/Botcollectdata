@@ -1,6 +1,6 @@
 # Deploy botcollectdata ผ่าน GitHub → Cloudflare โดยไม่เปิด Terminal
 
-อัปเดต: 6 พฤศจิกายน 2026 — ใช้ Worker ชื่อ botcollectdata
+อัปเดต: 25 ธันวาคม 2026 — ใช้ Worker ชื่อ botcollectdata
 
 Repository: https://github.com/divoctako/Botcollectdata
 
@@ -11,22 +11,21 @@ Repository: https://github.com/divoctako/Botcollectdata
 1. เปิด Cloudflare → Workers & Pages → **botcollectdata**
 2. ตรวจ Settings → Builds ว่าเชื่อม **divoctako/Botcollectdata**, branch **main** และใช้ Build/Deploy command ตามขั้นที่ 2
 3. ตรวจ Database ID ใน wrangler.github.jsonc ให้ตรงกับฐาน D1 ที่คุณสร้าง ถ้าใส่ ID จริงไว้แล้วให้ข้ามการสร้างฐานใหม่
-4. เข้า Settings → Variables and Secrets ตั้ง Text variables ห้าค่าและ Secret หกค่าตามขั้นที่ 3–4
-5. เปิด production URL เพื่อเชื่อม Google แล้วตั้ง LINE webhook ตามขั้นที่ 5
+4. เข้า Settings → Variables and Secrets ตั้งค่าตามขั้นที่ 3–4 ถ้าใช้ระบบล็อกอิน Google เดิมอยู่ ให้ทำตาม [คู่มือ Service Account](setup-service-account.md) ก่อนอัปเดตโค้ด
+5. เปิด production URL ใส่รหัสผ่าน แล้วตั้ง LINE webhook ตามขั้นที่ 5
 
 ชื่อ Worker ใช้ **botcollectdata** ส่วนชื่อฐาน D1 **line-chat-archive-dashboard** เป็นอีกทรัพยากรหนึ่ง คง D1 และข้อมูลเดิมไว้ได้โดยใช้ binding **DB**
 
-### URL สามจุดที่ต้องตรงกัน
+### URL ที่ต้องตรงกัน
 
 ตัวอย่างนี้ใช้ your-subdomain เป็นตำแหน่งให้แทนด้วย subdomain จริงจากปุ่ม Visit ของ Worker:
 
 | จุดที่ตั้งค่า | ตัวอย่าง |
 | --- | --- |
 | Cloudflare runtime APP_URL | https://botcollectdata.your-subdomain.workers.dev |
-| Google Authorized redirect URI | https://botcollectdata.your-subdomain.workers.dev/auth/callback |
 | LINE Webhook URL | https://botcollectdata.your-subdomain.workers.dev/webhooks/line |
 
-APP_URL เป็น URL ราก ไม่มี / ท้าย ส่วน Google กับ LINE ใช้ path ต่อท้ายตามตาราง หลังเปลี่ยนค่าให้ Save/Deploy ในบริการนั้น แล้วเปิด production URL ใหม่
+APP_URL เป็น URL ราก ไม่มี / ท้าย ส่วน LINE ใช้ path ต่อท้ายตามตาราง หลังเปลี่ยนค่าให้ Save/Deploy ในบริการนั้น แล้วเปิด production URL ใหม่
 
 ## เริ่มจากตรงไหน
 
@@ -35,7 +34,7 @@ APP_URL เป็น URL ราก ไม่มี / ท้าย ส่วน G
 | ยังไม่เคยสร้างระบบ | ขั้นที่ 1 สร้าง D1 แล้วทำตามลำดับ |
 | สร้าง D1 ว่างแล้ว | คัดลอก Database ID และแก้ไฟล์ GitHub ในขั้นที่ 1 |
 | มี Worker แล้ว แต่ยังไม่เชื่อม GitHub | ขั้นที่ 2 ส่วนเชื่อม Worker เดิม โดยตรวจ D1 ID ให้ตรงก่อน |
-| เคยใช้ชุดติดตั้ง Dashboard และมีข้อมูลแล้ว | ใช้ D1, namespace, เจ้าของ และ secrets เดิม ห้ามสร้างฐานใหม่ทับการตั้งค่าเดิม |
+| เคยใช้ชุดติดตั้ง Dashboard และมีข้อมูลแล้ว | ใช้ D1 และ secrets เดิม ห้ามสร้างฐานใหม่ทับการตั้งค่าเดิม |
 | เชื่อม GitHub และ deploy ได้แล้ว | ตรวจค่าขั้นที่ 3–5 และทดสอบท้ายคู่มือ |
 
 บัญชีที่ต้องใช้: Cloudflare, GitHub ที่เข้าถึง repository นี้ได้, Google เจ้าของชีต และ LINE OA ที่คุณดูแล เริ่มด้วยกลุ่มทดสอบหนึ่งกลุ่ม รุ่นนี้ยังไม่ผ่านเป้า 10,000 ข้อความต่อวันบน D1 Free
@@ -62,7 +61,7 @@ URL เว็บจะทราบหลัง deploy ครั้งแรก �
 5. กดรูปดินสอ Edit เปลี่ยน database_id จาก `00000000-0000-0000-0000-000000000000` เป็น ID จริง แล้ว Commit changes ลง main
 6. ถ้าฐานตั้งชื่ออื่น ให้เปลี่ยน database_name ให้ตรงด้วย คง binding ชื่อ `DB` ตามเดิม
 
-Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google ห้ามใส่ใน GitHub ถ้าเคยใช้วิธีคัดลอกไฟล์รวมและมีฐาน Dashboard ที่ทำงานแล้ว สามารถใช้ ID ของฐานชุดนั้นได้โดยเก็บ binding และ namespace เดิม ไม่สร้างฐานใหม่แทนข้อมูลเดิมโดยไม่ตั้งใจ
+Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google ห้ามใส่ใน GitHub ถ้าเคยใช้วิธีคัดลอกไฟล์รวมและมีฐาน Dashboard ที่ทำงานแล้ว สามารถใช้ ID ของฐานชุดนั้นได้โดยเก็บ binding เดิม ไม่สร้างฐานใหม่แทนข้อมูลเดิมโดยไม่ตั้งใจ
 
 ฐานที่สร้างตารางด้วย CLI รุ่นเดิมและไม่มี marker ของ Dashboard จะถูกปฏิเสธโดยตัวติดตั้งอัตโนมัติ ให้ใช้ฐานว่างแยกสำหรับการเริ่มติดตั้ง ไม่ลบข้อมูลจริงเพื่อแก้ข้อผิดพลาด
 
@@ -108,13 +107,12 @@ Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google
 | ชื่อ | ค่า |
 | --- | --- |
 | APP_URL | URL production จริง ไม่มี / ท้าย เช่น https://botcollectdata.your-subdomain.workers.dev |
-| OWNER_EMAIL | อีเมล Google เจ้าของที่ใช้ล็อกอิน |
-| ARCHIVE_NAMESPACE | line-chat-archive-dashboard-production |
+| SPREADSHEET_ID | URL ของไฟล์ Google Sheets ที่แชร์ให้ Service Account |
 | CACHE_DAYS | 7 |
 
 ตั้งตรง runtime Variables and Secrets ไม่ใช่ Build variables ข้อยกเว้นคือ NODE_VERSION ซึ่งเป็น Build variable ตามขั้นก่อน
 
-ถ้าย้ายจากวิธี Dashboard ที่มีข้อมูลอยู่แล้ว ให้คง APP_URL, OWNER_EMAIL, ARCHIVE_NAMESPACE และ D1 ID ที่ใช้งานไว้ให้ตรงระบบเดิม ไม่สร้าง namespace ใหม่โดยไม่ตั้งใจ
+ถ้าย้ายจากวิธี Dashboard ที่มีข้อมูลอยู่แล้ว ให้คง APP_URL และ D1 ID เดิม
 
 ไม่มี vars ใน wrangler.github.jsonc และ deploy script ใช้ keep-vars เพื่อเก็บค่าที่ตั้งผ่าน Dashboard ส่วน secrets จะอยู่ฝั่ง Cloudflare ไม่อยู่ใน repository
 
@@ -122,28 +120,9 @@ Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google
 
 ## 4. ตั้ง Google, LINE และ Secrets ผ่านหน้าเว็บ
 
-### 4.1 Google Cloud และ OAuth
+### 4.1 Google Service Account
 
-1. เปิด [Google Cloud Console](https://console.cloud.google.com/) ด้วยบัญชีที่จะเป็นเจ้าของชีต แล้วสร้างหรือเลือก project สำหรับ LINE Archive
-2. ไป APIs & Services → Library เปิด Google Sheets API และ Google Drive API ทั้งสองรายการ
-3. ไป Google Auth platform → Get started ตั้งชื่อแอป LINE Archive พร้อม support/contact email ของคุณ
-4. Gmail ส่วนตัวเลือก Audience เป็น External เพิ่มอีเมลเดียวกับ OWNER_EMAIL ใน Test users ระหว่างทดสอบ
-5. ใน Data Access → Add or remove scopes เพิ่มสิทธิ์ตามตาราง แล้วบันทึก
-
-| Scope |
-| --- |
-| openid |
-| https://www.googleapis.com/auth/userinfo.email |
-| https://www.googleapis.com/auth/userinfo.profile |
-| https://www.googleapis.com/auth/drive.file |
-
-6. ไป Clients → Create client เลือก Web application และตั้งชื่อ เช่น LINE Archive Cloudflare
-7. เพิ่ม Authorized redirect URI เป็น URL production จริงต่อท้าย `/auth/callback` เช่น `https://botcollectdata.your-subdomain.workers.dev/auth/callback`
-8. Create แล้วเก็บ Client ID และ Client secret ของ client นี้ไว้กรอกใน Cloudflare ไม่ใช้ API key หรือ service-account JSON แทน
-
-โค้ดนี้แลก token ฝั่ง server จึงไม่ต้องตั้ง Authorized JavaScript origins เพื่อให้ flow นี้ทำงาน การกรอก origins อย่างเดียวไม่แทน redirect URI ไม่ต้องเปิดชีตเป็นสาธารณะ และยังไม่ต้องสร้างไฟล์ชีตเอง
-
-อ้างอิง: [OAuth consent](https://developers.google.com/workspace/guides/configure-oauth-consent), [สร้าง OAuth client](https://developers.google.com/workspace/guides/create-credentials)
+ทำขั้นที่ 1–2 ใน [คู่มือ Service Account](setup-service-account.md) เพื่อสร้างกุญแจและแชร์ไฟล์ชีตให้บอต
 
 ### 4.2 LINE Official Account
 
@@ -155,16 +134,16 @@ Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google
 6. เปิด Allow bot to join group chats
 7. ปิด Greeting messages และ Auto-reply messages หากไม่ต้องการให้ OA ตอบเอง
 
-ยังไม่ต้องตั้ง webhook จนกว่าจะตั้ง secrets และเชื่อม Google สำเร็จ
+ยังไม่ต้องตั้ง webhook จนกว่าจะตั้ง secrets ครบ
 
 ### 4.3 สร้างรหัสภายในโดยไม่ใช้ Terminal
 
 1. หน้า repository บน GitHub กด Code → Download ZIP
 2. แตก ZIP ในเครื่อง เปิดโฟลเดอร์ release
 3. เปิด generate-secrets.html ด้วย Chrome หรือ Edge จากเครื่อง ไม่ใช่เพียงเปิดดู source ของไฟล์ HTML บน GitHub
-4. กดสร้างรหัสสองค่า เก็บ SESSION_SECRET และ TOKEN_ENCRYPTION_SECRET ไว้ใน password manager แล้วนำไปตั้งในขั้นต่อไป
+4. กดสร้างรหัส เก็บ SESSION_SECRET ไว้ใน password manager แล้วนำไปตั้งในขั้นต่อไป
 
-ไฟล์นี้สุ่มในเบราว์เซอร์ ไม่มีการส่งรหัสออก และไม่เก็บลง localStorage รหัสสองค่าต้องไม่เหมือนกัน หากระบบมีข้อมูลอยู่แล้วให้ใช้ค่าเดิม ไม่สุ่มเปลี่ยน TOKEN_ENCRYPTION_SECRET โดยไม่มีแผนเชื่อม Google ใหม่
+ไฟล์นี้สุ่มในเบราว์เซอร์ ไม่มีการส่งรหัสออก และไม่เก็บลง localStorage หากระบบมี SESSION_SECRET อยู่แล้วให้ใช้ค่าเดิม
 
 ### 4.4 เพิ่ม Secrets ใน Cloudflare
 
@@ -174,38 +153,34 @@ Database ID ไม่ใช่ access token ส่วนรหัส LINE/Google
 | --- | --- |
 | LINE_CHANNEL_SECRET | Channel secret ของ OA นี้ |
 | LINE_CHANNEL_ACCESS_TOKEN | Messaging API token ของ channel เดียวกัน |
-| GOOGLE_CLIENT_ID | OAuth Web client ที่สร้างไว้ |
-| GOOGLE_CLIENT_SECRET | Client secret ของ client เดียวกัน |
-| SESSION_SECRET | รหัสสุ่มค่าที่หนึ่ง |
-| TOKEN_ENCRYPTION_SECRET | รหัสสุ่มอีกค่าหนึ่ง |
+| GOOGLE_SERVICE_ACCOUNT_JSON | เนื้อหาทั้งหมดในไฟล์ JSON ของ Service Account |
+| DASHBOARD_PASSWORD | รหัสผ่านหน้าเว็บที่ตั้งเอง อย่างน้อย 12 ตัวอักษร |
+| SESSION_SECRET | รหัสสุ่มจากขั้นที่ 4.3 |
 
-กด Save/Deploy ให้ค่ามีผล ไม่ต้องเพิ่ม secrets เหล่านี้ใน GitHub หรือใน Build variables และไม่ต้องตั้ง GOOGLE_REFRESH_TOKEN เอง
+กด Save/Deploy ให้ค่ามีผล ไม่ต้องเพิ่ม secrets เหล่านี้ใน GitHub หรือใน Build variables
 
 ไม่ต้องใช้ขั้นคัดลอกไฟล์เข้า Edit code ของคู่มือเดิม เพราะ GitHub Builds ทำหน้าที่ deploy โค้ดแล้ว Cron และ compatibility flag ถูกกำหนดใน wrangler.github.jsonc เช่นกัน ไม่ต้องเพิ่ม Cron ซ้ำอีกตัว
 
-**ผลที่ควรได้:** มี Text variables ห้ารายการจากขั้นที่ 3 และ Secret หกรายการจากขั้นที่ 4 บน Worker production ไม่ใช่เฉพาะหน้า Builds
+**ผลที่ควรได้:** มี Text variables สามรายการจากขั้นที่ 3 และ Secret ห้ารายการจากขั้นที่ 4 บน Worker production ไม่ใช่เฉพาะหน้า Builds
 
-## 5. เปิดเว็บ เชื่อม Google และตั้ง webhook
+## 5. เปิดเว็บและตั้ง webhook
 
-1. เปิด URL production → เข้าสู่ระบบด้วย Google ด้วยบัญชี OWNER_EMAIL และอนุญาตสิทธิ์ที่แอปขอ
+1. เปิด URL production แล้วใส่รหัสผ่านที่ตั้งใน DASHBOARD_PASSWORD
 2. ตัวติดตั้งจะสร้าง schema อัตโนมัติบน D1 ว่างเมื่อเปิดครั้งแรก ไม่ต้องรัน SQL
 3. LINE Developers → Messaging API ตั้ง Webhook URL เป็น URL จริงของ botcollectdata ตามด้วย `/webhooks/line` เช่น `https://botcollectdata.your-subdomain.workers.dev/webhooks/line`
 4. กด Verify ให้ได้ Success แล้วเปิด Use webhook และ Webhook redelivery เมื่อมีตัวเลือก
 5. เชิญบอตเข้ากลุ่มทดสอบหนึ่งกลุ่ม ส่งข้อความตัวอักษรใหม่ แล้วตรวจ dashboard และไฟล์ใน Google Drive
 
-OAuth External ที่ยังอยู่สถานะ Testing พร้อม Drive scope มีข้อจำกัด refresh token อายุ 7 วัน อาจต้องเชื่อม Google ใหม่จนกว่าจะจัดการ publishing/verification ตามที่ Google กำหนด
-
 ## 6. ตรวจว่าใช้งานได้ครบก่อนเพิ่มกลุ่ม
 
 | ทดสอบ | ผลที่ควรเห็น |
 | --- | --- |
-| ล็อกอิน Google เจ้าของ | กลับเข้า dashboard ได้ |
+| ใส่รหัสผ่านหน้าเว็บ | เห็นสถานะ เวลาบันทึกล่าสุด และจำนวนรายการค้าง |
 | LINE Verify | Success |
-| เชิญบอตแล้วส่งตัวอักษรใหม่ | กลุ่มแสดงบน dashboard และรายการค้างทยอยลดลง |
-| เปิด Google Drive | มีไฟล์ LINE Archive หนึ่งไฟล์ในโฟลเดอร์ LINE Archive แยกแท็บตามกลุ่ม |
+| เชิญบอตแล้วส่งตัวอักษรใหม่ | รายการค้างเพิ่มแล้วลดลง และเวลาบันทึกล่าสุดเปลี่ยน |
+| เปิด Google Drive | ไฟล์ LINE Archive มีแท็บของกลุ่ม |
 | เปิดแท็บหลักของกลุ่ม | มีคนส่ง ข้อความที่ส่ง และเวลาไทย |
-| อ้างตอบกลับข้อความ | มี replied_to_message_id เมื่อ LINE ส่งมาให้ |
-| แก้ข้อความทดสอบ | แถวหลักยังเป็นข้อความเดิม current_text เปลี่ยน และมีเหตุการณ์ในแท็บประวัติ |
+| แก้ข้อความทดสอบ | ข้อความที่แก้เพิ่มเป็นแถวใหม่ เมื่อ LINE ส่งเหตุการณ์แก้ไขมา |
 | ลบแถวในแท็บข้อความ | ผู้ใช้ลบเองได้และบอตเพิ่มข้อความใหม่ต่อได้ |
 
 การทดสอบด้วยแชทส่วนตัวหรือรูปภาพจะไม่เพิ่มแถว รุ่นนี้เก็บเฉพาะข้อความตัวอักษรในกลุ่ม ไม่ดึงประวัติก่อนบอตเข้ากลุ่ม
@@ -235,14 +210,12 @@ Cloudflare → Worker → Settings → Triggers ควรมี Cron `* * * * *`
 | database not found หรือ ID เป็นศูนย์ | แก้ ID ใน wrangler.github.jsonc ผ่าน GitHub แล้ว commit ก่อนกด Retry build |
 | Worker name ไม่ตรง config | ใช้ชื่อ botcollectdata หรือแก้ name ใน config ให้ตรง Worker ที่ตั้งไว้ |
 | ตัวแปรหายหลัง build | Deploy command ต้องเป็น npm run deploy:github ไม่ใช้ default ที่อ่าน config คนละไฟล์ |
-| หน้าเว็บยังไม่ให้ล็อกอิน | ตั้ง runtime Text/Secret ให้ครบ กด Deploy และรีเฟรช production URL |
-| Google แจ้ง redirect_uri_mismatch | ตรวจ APP_URL กับ Google Authorized redirect URI ให้ตรง โดยต่อท้าย /auth/callback และไม่ใช้ localhost |
-| Google ไม่ให้บัญชีทดสอบเข้า | ตรวจ Test users, project ที่ออก Client ID และ OWNER_EMAIL ให้ตรงกัน |
+| หน้าเว็บไม่มีช่องใส่รหัสผ่าน | ตั้ง DASHBOARD_PASSWORD อย่างน้อย 12 ตัวอักษรและ SESSION_SECRET กด Deploy แล้วรีเฟรช |
+| หน้าเว็บแจ้งปัญหา Google | ดูตารางท้าย [คู่มือ Service Account](setup-service-account.md) |
 | มี DB binding แต่แจ้งฐานมีตารางที่ไม่พร้อมใช้ | ตรวจว่าชี้ฐานชุด Dashboard เดิมที่ครบ หรือฐานใหม่ที่ว่าง ห้ามลบฐานข้อมูลจริงเพื่อให้ error หาย |
 | Verify ได้ 401 | LINE_CHANNEL_SECRET ไม่ตรงกับ channel ที่ส่ง webhook |
-| ข้อความค้างไม่ลด | ตรวจข้อผิดพลาดบน frontend, APP_URL, Google token, Cron และ Workers/D1 Usage |
-| ใช้ได้แล้วหยุดหลังประมาณ 7 วัน | ตรวจ OAuth Testing refresh token และเชื่อมต่อ Google ใหม่เมื่อหมดอายุ |
-| ปุ่มลองส่งได้ 403 เรื่อง origin | เปิด production URL เดียวกับ APP_URL และ Deploy ค่าตั้งล่าสุด |
+| ข้อความค้างไม่ลด | ตรวจข้อความบนหน้าเว็บ, APP_URL, Cron และ Workers/D1 Usage |
+| ใส่รหัสผ่านแล้วแจ้งว่าคำขอไม่ได้มาจากหน้าเว็บนี้ | เปิด production URL เดียวกับ APP_URL |
 | ไม่แน่ใจว่าใช้โค้ด commit ล่าสุด | ดู Worker → Builds/Deployments แล้วเทียบ commit กับ GitHub main |
 | โค้ดใช้ได้ แต่ 10,000 ข้อความ/วันชนโควตา | ข้อจำกัด D1 Free ของแบบปัจจุบันยังต้องแก้ การใช้ GitHub ไม่ได้เพิ่มโควตา |
 
