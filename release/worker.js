@@ -764,7 +764,7 @@ async function drain(env, options = {}) {
       }));
       blocked = serviceBlocked(error);
     };
-    const complete = async (items) => {
+    const complete = async (items, wroteToSheet) => {
       const now = Date.now();
       await env.DB.batch([
         stmt(
@@ -774,14 +774,24 @@ async function drain(env, options = {}) {
           now,
           ...items.map(({ webhook_event_id }) => webhook_event_id)
         ),
-        stmt(env, `INSERT INTO settings(key,value) VALUES ('last_sync_at',?)
-          ON CONFLICT(key) DO UPDATE SET value=excluded.value`, String(now)),
         stmt(
           env,
           `INSERT INTO settings(key,value) VALUES ('synced_events',?)
           ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(value AS INTEGER)+CAST(excluded.value AS INTEGER) AS TEXT)`,
           String(items.length)
-        )
+        ),
+        ...wroteToSheet ? [
+          stmt(env, `INSERT INTO settings(key,value) VALUES ('last_sync_at',?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value`, String(now)),
+          // This write proves access works, so older access errors are out of date:
+          // stop reporting them and send that backlog now instead of after its delay.
+          stmt(env, `UPDATE message_events SET last_error=NULL,next_attempt_at_ms=0
+            WHERE sheets_synced_at_ms IS NULL AND (last_error LIKE 'กุญแจ%' OR last_error LIKE '%Google%'
+              OR last_error LIKE 'External API oauth2.googleapis.com%'
+              OR last_error LIKE 'External API %.googleapis.com: HTTP 401'
+              OR last_error LIKE 'External API %.googleapis.com: HTTP 403'
+              OR last_error LIKE 'External API %.googleapis.com: HTTP 404')`)
+        ] : []
       ]);
       processed += items.length;
     };
@@ -802,7 +812,7 @@ async function drain(env, options = {}) {
         await retry([event], error);
       }
     }
-    if (completeWithoutWriting.length) await complete(completeWithoutWriting);
+    if (completeWithoutWriting.length) await complete(completeWithoutWriting, false);
     const send = async (bookId, items) => {
       if (Date.now() >= deadline || blocked || env._budget?.sql >= 30) return;
       try {
@@ -815,7 +825,7 @@ async function drain(env, options = {}) {
         }
         return;
       }
-      await complete(items.map(({ event }) => event));
+      await complete(items.map(({ event }) => event), true);
     };
     for (const [bookId, items] of pendingByBook) await send(bookId, items);
     return { processed, attempted, blocked };

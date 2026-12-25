@@ -4,7 +4,7 @@ import { testEnv, SHEET_ID } from './helpers.js';
 import { GoogleSheets, tabTitle } from '../src/sheets.js';
 import { drain } from '../src/sync.js';
 import { ingest, normalizeEvent } from '../src/line.js';
-import { ARCHIVE_KEY, one, run, acquireLease, releaseLease } from '../src/store.js';
+import { ARCHIVE_KEY, health, one, run, acquireLease, releaseLease } from '../src/store.js';
 
 const envs = [];
 afterEach(() => { while (envs.length) envs.pop().DB.close(); });
@@ -224,4 +224,24 @@ test('missing access pauses the whole batch and recovers after sharing', async (
   assert.equal((await drain(f.env, { sheets: f.sheets })).blocked, true); assert.equal(calls, 1);
   f.sheets.api = api;
   assert.equal((await f.retryNow()).processed, 2); assert.equal(f.messages().size, 3);
+});
+
+test('a successful write clears stale access errors and releases the backlog', async () => {
+  const f = await fixture(); const line = { google: true, line: true };
+  await f.send('old', 'message', 'ค้างจากระบบเดิม');
+  // Left by the previous Google login: waits up to an hour with an OAuth error.
+  await run(f.env, "UPDATE message_events SET attempts=9,last_error='External API oauth2.googleapis.com: HTTP 400',next_attempt_at_ms=?", Date.now() + 3600_000);
+  assert.match((await health(f.env, line)).problem, /กุญแจ/);
+  await f.send('new', 'message', 'ใหม่', Date.now(), 'g', 'm2');
+  assert.equal((await drain(f.env, { sheets: f.sheets })).processed, 1);
+  const status = await health(f.env, line);
+  assert.equal(status.problem, null); assert.equal(status.pending, 1);
+  assert.equal((await drain(f.env, { sheets: f.sheets })).processed, 1);
+  assert.equal(f.messages().size, 3);
+});
+
+test('an unsent event alone does not count as a save to the sheet', async () => {
+  const f = await fixture(); await f.send('unsend', 'unsend');
+  assert.equal((await drain(f.env, { sheets: f.sheets })).processed, 1);
+  assert.equal((await health(f.env, { google: true, line: true })).lastSyncAt, null);
 });
