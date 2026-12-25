@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, sep } from 'node:path';
+import { CONTENT_SECURITY_POLICY } from '../src/http.js';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const DEMO_PASSWORD = 'demo-password';
@@ -53,7 +54,7 @@ createServer(async (req, res) => {
   try {
     const content = await readFile(path);
     const mime = path.endsWith('.css') ? 'text/css' : path.endsWith('.js') ? 'text/javascript' : 'text/html';
-    res.writeHead(200, { 'content-type': `${mime}; charset=utf-8`, 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': `${mime}; charset=utf-8`, 'cache-control': 'no-store', 'content-security-policy': CONTENT_SECURITY_POLICY });
     res.end(content);
   } catch { res.writeHead(404); res.end(); }
 }).listen(8788, '127.0.0.1', () => console.log(`Demo UI (sample data only): http://127.0.0.1:8788 password: ${DEMO_PASSWORD}`));
